@@ -244,10 +244,10 @@ class RouteAnalyzer:
         }
     
     @staticmethod
-    def get_route_corridor_points(routes: List[Dict], points_per_route: int = 50, buffer_degrees: float = 0.3) -> List[Tuple[float, float]]:
+    def get_route_corridor_points(routes: List[Dict], points_per_route: int = 15) -> List[Tuple[float, float]]:
         """
-        Sample points along and around each route's corridor for dense heatmap coverage.
-        Returns deduplicated list of (lat, lon) tuples.
+        Sample points along route corridors for heatmap coverage.
+        Returns deduplicated list of (lat, lon) tuples (target ~100 total).
         """
         corridor_points = set()
         
@@ -261,14 +261,17 @@ class RouteAnalyzer:
             
             for i in range(0, route_length, step):
                 lon, lat = coords[i]
-                
-                for lat_offset in [0, buffer_degrees, -buffer_degrees]:
-                    for lon_offset in [0, buffer_degrees, -buffer_degrees]:
-                        point_lat = round(lat + lat_offset, 2)
-                        point_lon = round(lon + lon_offset, 2)
-                        corridor_points.add((point_lat, point_lon))
+                point_lat = round(lat, 1)
+                point_lon = round(lon, 1)
+                corridor_points.add((point_lat, point_lon))
         
-        return list(corridor_points)
+        result = list(corridor_points)
+        
+        if len(result) > 100:
+            step = max(1, len(result) // 100)
+            result = result[::step][:100]
+        
+        return result
     
     @staticmethod
     def get_weather_heatmap_corridor(routes: List[Dict], departure_time: datetime) -> List[Dict]:
