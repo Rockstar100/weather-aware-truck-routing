@@ -153,7 +153,7 @@ export default function RouteMap({
 
     // Extra padding on mobile for legend placement
     const isMobile = window.innerWidth <= 1200;
-    const padding = isMobile ? [80, 180] : [50, 50];
+    const padding: [number, number] = isMobile ? [80, 180] : [50, 50];
     mapRef.current.fitBounds(bounds, { padding });
   }, [analysis, selectedRouteIndex]);
 
