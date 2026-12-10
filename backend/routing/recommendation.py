@@ -111,9 +111,24 @@ class RouteRecommender:
                         else:
                             return f"Equal high-risk miles and similar avg risk; fastest ({best_duration:.1f}h vs {min_other_duration:.1f}h)"
         
-        # Fallback: duration tiebreaker
-        other_durations = [r.get('duration_seconds', r.get('duration', 0)) / 3600 for r in other_routes]
-        if best_duration < min(other_durations):
-            return f"Similar risk but fastest ({best_duration:.1f}h vs {min(other_durations):.1f}h)"
+        # Fallback: check moderate/low miles and duration
+        other_routes_data = [(r.get('risk_summary', {}), r.get('duration_seconds', r.get('duration', 0)) / 3600) for r in other_routes]
+        other_durations = [d for _, d in other_routes_data]
         
-        return f"Best balance: {severe:.0f} mi severe, {high:.0f} mi high, {best_duration:.1f}h"
+        # Compare moderate miles if no high/severe
+        if severe == 0 and high == 0:
+            moderate = best_risk.get('moderate_miles', 0)
+            other_moderate = [r.get('moderate_miles', 0) for r, _ in other_routes_data]
+            
+            if moderate < min(other_moderate):
+                duration_note = f"; {abs(best_duration - min(other_durations)):.1f}h slower than fastest" if best_duration > min(other_durations) else f"; {abs(best_duration - min(other_durations)):.1f}h faster"
+                return f"Fewer moderate-risk miles ({moderate:.0f} vs {min(other_moderate):.0f} mi){duration_note}"
+            elif best_duration < min(other_durations):
+                return f"Equal moderate-risk miles but fastest ({best_duration:.1f}h vs {min(other_durations):.1f}h)"
+        
+        # Last resort
+        if best_duration < min(other_durations):
+            return f"Similar overall risk but fastest ({best_duration:.1f}h vs {min(other_durations):.1f}h)"
+        
+        # Should not normally reach here
+        return f"Recommended route: {severe:.0f} mi severe, {high:.0f} mi high, {best_duration:.1f}h"

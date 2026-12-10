@@ -62,7 +62,7 @@ test.describe('Production verification', () => {
     // Check no console errors
     expect(consoleErrors).toHaveLength(0);
     
-    // Take screenshot
-    await page.screenshot({ path: '/opt/cursor/artifacts/dallas-chicago-search.png', fullPage: true });
+    // Take screenshot  
+    await page.screenshot({ path: 'test-results/dallas-chicago-search.png', fullPage: true });
   });
 });

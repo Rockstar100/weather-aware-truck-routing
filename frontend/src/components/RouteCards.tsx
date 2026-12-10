@@ -56,7 +56,8 @@ export default function RouteCards({
             <h4>Weather Risk</h4>
             {(route.risk_summary.no_travel_miles > 0 || 
               route.risk_summary.severe_miles > 0 || 
-              route.risk_summary.high_miles > 0) ? (
+              route.risk_summary.high_miles > 0 ||
+              route.risk_summary.moderate_miles > 0) ? (
             <div className="risk-bars">
               {route.risk_summary.no_travel_miles > 0 && (
                 <div className="risk-bar-row">
@@ -117,6 +118,27 @@ export default function RouteCards({
                   </div>
                   <span className="risk-miles">
                     {route.risk_summary.high_miles.toFixed(1)} mi
+                  </span>
+                </div>
+              )}
+              {route.risk_summary.moderate_miles > 0 && (
+                <div className="risk-bar-row">
+                  <span className="risk-label">Moderate</span>
+                  <div className="risk-bar">
+                    <div
+                      className="risk-bar-fill"
+                      style={{
+                        width: `${
+                          (route.risk_summary.moderate_miles /
+                            route.distance_miles) *
+                          100
+                        }%`,
+                        backgroundColor: RISK_COLORS[2],
+                      }}
+                    />
+                  </div>
+                  <span className="risk-miles">
+                    {route.risk_summary.moderate_miles.toFixed(1)} mi
                   </span>
                 </div>
               )}

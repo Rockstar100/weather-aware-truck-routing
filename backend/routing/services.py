@@ -202,36 +202,90 @@ class WeatherService:
     
     @staticmethod
     def _fetch_weather_batch(coordinates: List[Tuple[float, float, datetime]]) -> List[Dict]:
-        """Fetch weather for a batch of coordinates."""
-        results = []
+        """
+        Fetch weather for a batch of coordinates using Open-Meteo multi-location API.
+        Uses comma-separated lat/lon for efficiency.
+        """
+        if not coordinates:
+            return []
         
+        # Group by unique (lat, lon) since multiple timestamps might share coords
+        coord_map = {}
         for lat, lon, timestamp in coordinates:
-            try:
-                response = requests.get(
-                    WeatherService.BASE_URL,
-                    params={
-                        'latitude': lat,
-                        'longitude': lon,
-                        'hourly': 'temperature_2m,wind_speed_10m,precipitation,rain,snowfall',
-                        'temperature_unit': 'fahrenheit',
-                        'wind_speed_unit': 'mph',
-                        'precipitation_unit': 'inch',
-                        'timezone': 'auto',
-                        'forecast_days': 3
-                    },
-                    timeout=10
-                )
-                response.raise_for_status()
-                data = response.json()
-                
-                weather = WeatherService._extract_weather_at_time(data, timestamp)
-                weather['lat'] = lat
-                weather['lon'] = lon
-                weather['timestamp'] = format_utc_timestamp(timestamp)
-                results.append(weather)
-                
-            except Exception as e:
-                print(f"Weather API error for {lat},{lon}: {e}")
+            key = (round(lat, 2), round(lon, 2))
+            if key not in coord_map:
+                coord_map[key] = []
+            coord_map[key].append((lat, lon, timestamp))
+        
+        unique_coords = list(coord_map.keys())
+        
+        try:
+            # Batch request with comma-separated coordinates
+            lats = ','.join(str(lat) for lat, lon in unique_coords)
+            lons = ','.join(str(lon) for lat, lon in unique_coords)
+            
+            response = requests.get(
+                WeatherService.BASE_URL,
+                params={
+                    'latitude': lats,
+                    'longitude': lons,
+                    'hourly': 'temperature_2m,wind_speed_10m,precipitation,rain,snowfall',
+                    'temperature_unit': 'fahrenheit',
+                    'wind_speed_unit': 'mph',
+                    'precipitation_unit': 'inch',
+                    'timezone': 'UTC',
+                    'forecast_days': 3
+                },
+                timeout=15
+            )
+            response.raise_for_status()
+            data = response.json()
+            
+            # Open-Meteo returns array for multi-location, single object for one location
+            results = []
+            
+            if isinstance(data, list):
+                # Multi-location array response
+                for idx, key in enumerate(unique_coords):
+                    if idx >= len(data):
+                        # Missing data
+                        for orig_lat, orig_lon, timestamp in coord_map[key]:
+                            results.append({
+                                'lat': orig_lat,
+                                'lon': orig_lon,
+                                'timestamp': format_utc_timestamp(timestamp),
+                                'wind_speed': 0,
+                                'rain': 0,
+                                'snow': 0,
+                                'temperature': 0,
+                                'error': True
+                            })
+                        continue
+                    
+                    location_data = data[idx]
+                    for orig_lat, orig_lon, timestamp in coord_map[key]:
+                        weather = WeatherService._extract_weather_at_time(location_data, timestamp)
+                        weather['lat'] = orig_lat
+                        weather['lon'] = orig_lon
+                        weather['timestamp'] = format_utc_timestamp(timestamp)
+                        results.append(weather)
+            else:
+                # Single location object response
+                key = unique_coords[0]
+                for orig_lat, orig_lon, timestamp in coord_map[key]:
+                    weather = WeatherService._extract_weather_at_time(data, timestamp)
+                    weather['lat'] = orig_lat
+                    weather['lon'] = orig_lon
+                    weather['timestamp'] = format_utc_timestamp(timestamp)
+                    results.append(weather)
+            
+            return results
+            
+        except Exception as e:
+            print(f"Weather API batch error: {e}")
+            # Return error entries for all coordinates
+            results = []
+            for lat, lon, timestamp in coordinates:
                 results.append({
                     'lat': lat,
                     'lon': lon,
@@ -242,8 +296,7 @@ class WeatherService:
                     'temperature': 0,
                     'error': True
                 })
-        
-        return results
+            return results
     
     @staticmethod
     def _extract_weather_at_time(data: Dict, timestamp: datetime) -> Dict:
@@ -350,13 +403,50 @@ class WeatherService:
                 response.raise_for_status()
                 data = response.json()
                 
-                # Open-Meteo returns arrays for each location
+                # Open-Meteo returns an ARRAY for multi-location (one object per coord)
+                # or a single object for one coord
                 batch_result = []
-                for idx, (lat, lon) in enumerate(batch_points):
-                    hourly = data.get('hourly', {})
-                    times = hourly.get('time', [])
-                    
-                    if times:
+                
+                if isinstance(data, list):
+                    # Multi-location: array of objects
+                    for idx, (lat, lon) in enumerate(batch_points):
+                        if idx >= len(data):
+                            # Missing data for this location
+                            for hour_offset in hours_ahead:
+                                timestamp = base_time + timedelta(hours=hour_offset)
+                                batch_result.append({
+                                    'lat': lat,
+                                    'lon': lon,
+                                    'timestamp': format_utc_timestamp(timestamp),
+                                    'hour_offset': hour_offset,
+                                    'wind_speed': 0,
+                                    'rain': 0,
+                                    'snow': 0,
+                                    'temperature': 0,
+                                    'error': True
+                                })
+                            continue
+                        
+                        location_data = data[idx]
+                        hourly = location_data.get('hourly', {})
+                        times = hourly.get('time', [])
+                        
+                        if not times:
+                            for hour_offset in hours_ahead:
+                                timestamp = base_time + timedelta(hours=hour_offset)
+                                batch_result.append({
+                                    'lat': lat,
+                                    'lon': lon,
+                                    'timestamp': format_utc_timestamp(timestamp),
+                                    'hour_offset': hour_offset,
+                                    'wind_speed': 0,
+                                    'rain': 0,
+                                    'snow': 0,
+                                    'temperature': 0,
+                                    'error': True
+                                })
+                            continue
+                        
                         for hour_offset in hours_ahead:
                             timestamp = base_time + timedelta(hours=hour_offset)
                             target_str = timestamp.strftime('%Y-%m-%dT%H:%M')
@@ -374,25 +464,10 @@ class WeatherService:
                                         min_diff = diff
                                         time_index = t_idx
                             
-                            # Extract data for this location index
-                            wind_data = hourly.get('wind_speed_10m', [])
-                            rain_data = hourly.get('rain', [])
-                            snow_data = hourly.get('snowfall', [])
-                            temp_data = hourly.get('temperature_2m', [])
-                            
-                            # For multi-location, data is 2D: [time][location]
-                            # But API might return 1D if single location, so handle both
-                            if isinstance(wind_data[0], list) if wind_data else False:
-                                wind_speed = wind_data[time_index][idx] if time_index < len(wind_data) else 0
-                                rain = rain_data[time_index][idx] if time_index < len(rain_data) else 0
-                                snowfall_cm = snow_data[time_index][idx] if time_index < len(snow_data) else 0
-                                temperature = temp_data[time_index][idx] if time_index < len(temp_data) else 0
-                            else:
-                                # Single location or flat array
-                                wind_speed = wind_data[time_index] if time_index < len(wind_data) else 0
-                                rain = rain_data[time_index] if time_index < len(rain_data) else 0
-                                snowfall_cm = snow_data[time_index] if time_index < len(snow_data) else 0
-                                temperature = temp_data[time_index] if time_index < len(temp_data) else 0
+                            wind_speed = hourly.get('wind_speed_10m', [])[time_index] if time_index < len(hourly.get('wind_speed_10m', [])) else 0
+                            rain = hourly.get('rain', [])[time_index] if time_index < len(hourly.get('rain', [])) else 0
+                            snowfall_cm = hourly.get('snowfall', [])[time_index] if time_index < len(hourly.get('snowfall', [])) else 0
+                            temperature = hourly.get('temperature_2m', [])[time_index] if time_index < len(hourly.get('temperature_2m', [])) else 0
                             
                             batch_result.append({
                                 'lat': lat,
@@ -405,6 +480,44 @@ class WeatherService:
                                 'temperature': temperature or 0,
                                 'error': False
                             })
+                else:
+                    # Single location: single object
+                    lat, lon = batch_points[0]
+                    hourly = data.get('hourly', {})
+                    times = hourly.get('time', [])
+                    
+                    for hour_offset in hours_ahead:
+                        timestamp = base_time + timedelta(hours=hour_offset)
+                        target_str = timestamp.strftime('%Y-%m-%dT%H:%M')
+                        
+                        try:
+                            time_index = times.index(target_str)
+                        except ValueError:
+                            time_index = 0
+                            min_diff = float('inf')
+                            for t_idx, time_str in enumerate(times):
+                                time_obj = datetime.fromisoformat(time_str).replace(tzinfo=None)
+                                diff = abs((time_obj - timestamp).total_seconds())
+                                if diff < min_diff:
+                                    min_diff = diff
+                                    time_index = t_idx
+                        
+                        wind_speed = hourly.get('wind_speed_10m', [])[time_index] if time_index < len(hourly.get('wind_speed_10m', [])) else 0
+                        rain = hourly.get('rain', [])[time_index] if time_index < len(hourly.get('rain', [])) else 0
+                        snowfall_cm = hourly.get('snowfall', [])[time_index] if time_index < len(hourly.get('snowfall', [])) else 0
+                        temperature = hourly.get('temperature_2m', [])[time_index] if time_index < len(hourly.get('temperature_2m', [])) else 0
+                        
+                        batch_result.append({
+                            'lat': lat,
+                            'lon': lon,
+                            'timestamp': format_utc_timestamp(timestamp),
+                            'hour_offset': hour_offset,
+                            'wind_speed': wind_speed or 0,
+                            'rain': rain or 0,
+                            'snow': (snowfall_cm or 0) / 2.54,
+                            'temperature': temperature or 0,
+                            'error': False
+                        })
                 
                 return batch_result
                 

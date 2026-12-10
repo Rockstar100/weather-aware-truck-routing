@@ -295,6 +295,8 @@
   border-radius: 8px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
   z-index: 1000;
+  max-height: calc(100vh - 200px);
+  overflow-y: auto;
 }
 
 .map-legend h4 {
@@ -596,6 +598,24 @@
   .metric-selector button {
     padding: 0.4rem;
     font-size: 0.75rem;
+  }
+
+  .map-legend {
+    bottom: 10px;
+    left: 10px;
+    right: auto;
+    max-width: 150px;
+    padding: 0.5rem;
+    font-size: 0.75rem;
+  }
+
+  .map-legend h4 {
+    font-size: 0.85rem;
+    margin-bottom: 0.25rem;
+  }
+
+  .legend-item {
+    margin: 0.25rem 0;
   }
 
   .app-header h1 {

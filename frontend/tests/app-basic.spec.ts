@@ -50,6 +50,6 @@ test.describe('Basic application tests', () => {
     expect(box!.height).toBeGreaterThan(200);
     
     // Take screenshot
-    await page.screenshot({ path: '/opt/cursor/artifacts/mobile-map-390px.png', fullPage: true });
+    await page.screenshot({ path: 'test-results/mobile-map-390px.png', fullPage: true });
   });
 });
