@@ -151,10 +151,15 @@ export default function RouteMap({
     bounds.extend([analysis.origin.lat, analysis.origin.lon]);
     bounds.extend([analysis.destination.lat, analysis.destination.lon]);
 
-    // Extra padding on mobile for legend placement
-    const isMobile = window.innerWidth <= 1200;
-    const padding: [number, number] = isMobile ? [80, 180] : [50, 50];
-    mapRef.current.fitBounds(bounds, { padding });
+    const isNarrow = window.innerWidth <= 1200;
+    if (isNarrow) {
+      mapRef.current.fitBounds(bounds, {
+        paddingTopLeft: [12, 168],
+        paddingBottomRight: [12, 100],
+      });
+    } else {
+      mapRef.current.fitBounds(bounds, { padding: [48, 48] });
+    }
   }, [analysis, selectedRouteIndex]);
 
   return (

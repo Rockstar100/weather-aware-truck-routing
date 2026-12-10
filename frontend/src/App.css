@@ -584,10 +584,12 @@
   }
 
   .heatmap-controls {
-    top: 10px;
-    right: 10px;
-    min-width: 200px;
-    padding: 0.75rem;
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    min-width: 0;
+    width: auto;
+    padding: 0.5rem 0.6rem;
   }
 
   .metric-selector {
@@ -601,21 +603,34 @@
   }
 
   .map-legend {
-    bottom: 10px;
-    left: 10px;
-    right: auto;
-    max-width: 150px;
-    padding: 0.5rem;
-    font-size: 0.75rem;
+    top: auto;
+    bottom: 8px;
+    left: 8px;
+    right: 8px;
+    max-width: none;
+    max-height: 92px;
+    padding: 0.35rem 0.5rem;
+    font-size: 0.7rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.15rem 0.55rem;
+    overflow: hidden;
   }
 
   .map-legend h4 {
-    font-size: 0.85rem;
-    margin-bottom: 0.25rem;
+    font-size: 0.72rem;
+    margin: 0 0.15rem 0 0;
   }
 
   .legend-item {
-    margin: 0.25rem 0;
+    margin: 0;
+    gap: 0.25rem;
+  }
+
+  .legend-color {
+    width: 12px;
+    height: 12px;
   }
 
   .app-header h1 {

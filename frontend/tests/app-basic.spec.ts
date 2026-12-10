@@ -48,8 +48,21 @@ test.describe('Basic application tests', () => {
     const box = await mapElement.boundingBox();
     expect(box).not.toBeNull();
     expect(box!.height).toBeGreaterThan(200);
-    
-    // Take screenshot
+
+    const legend = await page.locator('.map-legend').boundingBox();
+    const forecast = await page.locator('.heatmap-controls').boundingBox();
+    expect(legend).not.toBeNull();
+    expect(forecast).not.toBeNull();
+    const overlaps =
+      legend!.x < forecast!.x + forecast!.width &&
+      legend!.x + legend!.width > forecast!.x &&
+      legend!.y < forecast!.y + forecast!.height &&
+      legend!.y + legend!.height > forecast!.y;
+    expect(overlaps).toBe(false);
+
+    const routePaths = page.locator('.leaflet-overlay-pane path');
+    await expect(routePaths.first()).toBeVisible();
+
     await page.screenshot({ path: 'test-results/mobile-map-390px.png', fullPage: true });
   });
 });

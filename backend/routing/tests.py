@@ -321,6 +321,66 @@ class TestRouteRecommendation:
         result = RouteRecommender.recommend_route(routes)
         assert result['recommended_index'] == 1
 
+    def test_reason_names_fewer_moderate_miles(self):
+        routes = [
+            {
+                'duration_seconds': 9.02 * 3600,
+                'risk_summary': {
+                    'no_travel_miles': 0,
+                    'severe_miles': 0,
+                    'high_miles': 0,
+                    'moderate_miles': 75,
+                    'average_risk': 1.14,
+                }
+            },
+            {
+                'duration_seconds': 9.78 * 3600,
+                'risk_summary': {
+                    'no_travel_miles': 0,
+                    'severe_miles': 0,
+                    'high_miles': 0,
+                    'moderate_miles': 25,
+                    'average_risk': 1.05,
+                }
+            }
+        ]
+
+        result = RouteRecommender.recommend_route(routes)
+        assert result['recommended_index'] == 1
+        reason = result['reason']
+        assert 'Best balance' not in reason
+        assert 'Fewer moderate-risk miles (25 vs 75 mi)' in reason
+        assert 'slower' in reason
+
+    def test_near_tie_avg_risk_picks_fastest(self):
+        routes = [
+            {
+                'duration_seconds': 9.02 * 3600,
+                'risk_summary': {
+                    'no_travel_miles': 0,
+                    'severe_miles': 0,
+                    'high_miles': 0,
+                    'moderate_miles': 25,
+                    'average_risk': 1.048,
+                }
+            },
+            {
+                'duration_seconds': 9.78 * 3600,
+                'risk_summary': {
+                    'no_travel_miles': 0,
+                    'severe_miles': 0,
+                    'high_miles': 0,
+                    'moderate_miles': 25,
+                    'average_risk': 1.045,
+                }
+            }
+        ]
+
+        result = RouteRecommender.recommend_route(routes)
+        assert result['recommended_index'] == 0
+        assert 'fastest' in result['reason']
+        assert 'Best balance' not in result['reason']
+
 
 class TestCorridorGrid:
     """Test corridor point generation for heatmap."""

@@ -28,58 +28,58 @@ test.describe('Heatmap pixel verification', () => {
     const canvas = page.locator('canvas.leaflet-heatmap-layer');
     await expect(canvas).toBeVisible();
     
-    // Function to count non-transparent pixels
-    const countNonTransparentPixels = async () => {
+    const sampleHeat = async () => {
       return await canvas.evaluate((el: HTMLCanvasElement) => {
         const ctx = el.getContext('2d');
-        if (!ctx) return 0;
+        if (!ctx) return { count: 0, meanR: 0, meanG: 0, meanB: 0 };
         const imageData = ctx.getImageData(0, 0, el.width, el.height);
         const data = imageData.data;
         let count = 0;
-        // Check alpha channel (every 4th byte)
-        for (let i = 3; i < data.length; i += 4) {
-          if (data[i] > 0) count++;
+        let r = 0;
+        let g = 0;
+        let b = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          if (data[i + 3] > 20) {
+            count += 1;
+            r += data[i];
+            g += data[i + 1];
+            b += data[i + 2];
+          }
         }
-        return count;
+        return {
+          count,
+          meanR: count ? r / count : 0,
+          meanG: count ? g / count : 0,
+          meanB: count ? b / count : 0,
+        };
       });
     };
-    
-    // Test hour 0 (now)
-    const pixels0 = await countNonTransparentPixels();
-    console.log(`Hour 0: ${pixels0} non-transparent pixels`);
-    await page.screenshot({ path: 'test-results/heatmap-hour-0.png' });
-    expect(pixels0).toBeGreaterThan(0);
-    
-    // Move slider to +24h
+
     const slider = page.locator('input[type="range"]');
+
+    const hour0 = await sampleHeat();
+    console.log(`Hour 0: ${hour0.count} px rgb(${hour0.meanR.toFixed(1)}, ${hour0.meanG.toFixed(1)}, ${hour0.meanB.toFixed(1)})`);
+    await page.screenshot({ path: 'test-results/heatmap-hour-0.png' });
+    expect(hour0.count).toBeGreaterThan(1000);
+
     await slider.fill('24');
-    await page.waitForTimeout(500);
-    
-    const pixels24 = await countNonTransparentPixels();
-    console.log(`Hour 24: ${pixels24} non-transparent pixels`);
+    await page.waitForTimeout(600);
+    const hour24 = await sampleHeat();
+    console.log(`Hour 24: ${hour24.count} px rgb(${hour24.meanR.toFixed(1)}, ${hour24.meanG.toFixed(1)}, ${hour24.meanB.toFixed(1)})`);
     await page.screenshot({ path: 'test-results/heatmap-hour-24.png' });
-    expect(pixels24).toBeGreaterThan(0);
-    
-    // Move slider to +48h
+    expect(hour24.count).toBeGreaterThan(1000);
+
     await slider.fill('48');
-    await page.waitForTimeout(500);
-    
-    const pixels48 = await countNonTransparentPixels();
-    console.log(`Hour 48: ${pixels48} non-transparent pixels`);
+    await page.waitForTimeout(600);
+    const hour48 = await sampleHeat();
+    console.log(`Hour 48: ${hour48.count} px rgb(${hour48.meanR.toFixed(1)}, ${hour48.meanG.toFixed(1)}, ${hour48.meanB.toFixed(1)})`);
     await page.screenshot({ path: 'test-results/heatmap-hour-48.png' });
-    expect(pixels48).toBeGreaterThan(0);
-    
-    // Log pixel changes for verification
-    const diff24_0 = Math.abs(pixels24 - pixels0) / pixels0;
-    const diff48_24 = Math.abs(pixels48 - pixels24) / pixels24;
-    
-    console.log(`Pixel change 0→24: ${(diff24_0 * 100).toFixed(1)}%`);
-    console.log(`Pixel change 24→48: ${(diff48_24 * 100).toFixed(1)}%`);
-    
-    // Main requirement: heatmap renders with visible pixels at all hours
-    // Small changes (<1%) are acceptable if weather conditions are similar
-    expect(pixels0).toBeGreaterThan(80000);
-    expect(pixels24).toBeGreaterThan(80000);
-    expect(pixels48).toBeGreaterThan(80000);
+    expect(hour48.count).toBeGreaterThan(1000);
+
+    const colorDistance = (a: { meanR: number; meanG: number; meanB: number }, b: typeof a) =>
+      Math.hypot(a.meanR - b.meanR, a.meanG - b.meanG, a.meanB - b.meanB);
+    const shift = Math.max(colorDistance(hour0, hour24), colorDistance(hour24, hour48), colorDistance(hour0, hour48));
+    console.log(`Max color shift: ${shift.toFixed(1)}`);
+    expect(shift).toBeGreaterThan(8);
   });
 });

@@ -249,41 +249,41 @@ class RouteAnalyzer:
         }
     
     @staticmethod
-    def get_route_corridor_points(routes: List[Dict], points_per_route: int = 20) -> List[Tuple[float, float]]:
+    def get_route_corridor_points(routes: List[Dict], points_per_route: int = 18) -> List[Tuple[float, float]]:
         """
-        Sample points along route corridors plus lateral offsets for area heatmap.
-        Returns deduplicated list of (lat, lon) tuples (target ~150-200 for dense coverage).
+        Sample points along each route plus a perpendicular buffer (~30 km each side).
+        Offsets follow the local route direction so the samples read as a corridor
+        instead of stacking on the same pixels.
         """
         corridor_points = set()
-        
-        # Approximate km per degree at mid-latitudes
+        lateral_offsets_km = (-30.0, 0.0, 30.0)
         km_per_deg_lat = 111.0
-        km_per_deg_lon = 85.0  # Rough average for US latitudes
-        
-        # Lateral offsets: ~20km and ~40km each side
-        lateral_offsets_km = [-40, -20, 0, 20, 40]
-        
+
         for route in routes:
             coords = route.get('geometry', {}).get('coordinates', [])
-            if not coords:
+            if len(coords) < 2:
                 continue
-            
+
             route_length = len(coords)
             step = max(1, route_length // points_per_route)
-            
+
             for i in range(0, route_length, step):
                 lon, lat = coords[i]
-                
-                # Add center point and lateral offsets
+                nxt = min(i + max(step, 1), route_length - 1)
+                lon2, lat2 = coords[nxt]
+
+                dy_km = (lat2 - lat) * km_per_deg_lat
+                dx_km = (lon2 - lon) * km_per_deg_lat * math.cos(math.radians(lat))
+                length = math.hypot(dx_km, dy_km) or 1.0
+                # Unit vector perpendicular to the route segment
+                px, py = -dy_km / length, dx_km / length
+                cos_lat = math.cos(math.radians(lat)) or 1.0
+
                 for offset_km in lateral_offsets_km:
-                    offset_lat = offset_km / km_per_deg_lat
-                    offset_lon = offset_km / km_per_deg_lon
-                    
-                    # Offset perpendicular to route direction (approximate as lat/lon mix)
-                    point_lat = round(lat + offset_lat, 2)
-                    point_lon = round(lon + offset_lon, 2)
+                    point_lat = round(lat + (py * offset_km) / km_per_deg_lat, 2)
+                    point_lon = round(lon + (px * offset_km) / (km_per_deg_lat * cos_lat), 2)
                     corridor_points.add((point_lat, point_lon))
-        
+
         return list(corridor_points)
     
     @staticmethod
