@@ -52,6 +52,9 @@ export default function RouteMap({
   useEffect(() => {
     if (!mapRef.current || !analysis) return;
 
+    // Force map to recalculate size (important for mobile)
+    mapRef.current.invalidateSize();
+
     routeLayersRef.current.forEach((layer) => layer.remove());
     checkpointLayersRef.current.forEach((layer) => layer.remove());
     routeLayersRef.current = [];
@@ -75,8 +78,8 @@ export default function RouteMap({
 
       L.polyline(coordinates, {
         color: lineColor,
-        weight: isSelected ? 4 : 2,
-        opacity: isSelected ? 0.8 : 0.3,
+        weight: isSelected ? 6 : 5,
+        opacity: isSelected ? 1 : 0.75,
       }).addTo(routeLayer);
 
       coordinates.forEach((coord) => bounds.extend(coord));
@@ -164,7 +167,29 @@ export default function RouteMap({
         </ErrorBoundary>
       )}
       <div className="map-legend">
-        <h4>Legend</h4>
+        <h4>Routes</h4>
+        <div className="legend-item">
+          <span
+            className="legend-color route-line"
+            style={{ backgroundColor: '#007bff', height: '3px', width: '20px' }}
+          />
+          <span>Route 1</span>
+        </div>
+        <div className="legend-item">
+          <span
+            className="legend-color route-line"
+            style={{ backgroundColor: '#28a745', height: '3px', width: '20px' }}
+          />
+          <span>Route 2</span>
+        </div>
+        <div className="legend-item">
+          <span
+            className="legend-color route-line"
+            style={{ backgroundColor: '#ff6b6b', height: '3px', width: '20px' }}
+          />
+          <span>Route 3</span>
+        </div>
+        <h4 style={{ marginTop: '0.75rem' }}>Risk Levels</h4>
         <div className="legend-item">
           <span
             className="legend-color"

@@ -1,5 +1,5 @@
 from typing import List, Dict, Tuple
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import math
 from .services import GeocodingService, RoutingService, WeatherService
 from .risk import RiskClassifier, RiskLevel
@@ -103,7 +103,11 @@ class RouteAnalyzer:
             weather = weather_data[i]
             risk_info = RiskClassifier.classify_checkpoint(weather, load_weight)
             
-            checkpoint['eta'] = checkpoint['eta'].isoformat() + 'Z'
+            # Convert to UTC and format properly
+            eta = checkpoint['eta']
+            if eta.tzinfo is None:
+                eta = eta.replace(tzinfo=timezone.utc)
+            checkpoint['eta'] = eta.astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
             checkpoint['weather'] = weather
             checkpoint['risk_level'] = risk_info['risk_level']
             checkpoint['risk_level_name'] = risk_info['risk_level_name']
@@ -245,12 +249,19 @@ class RouteAnalyzer:
         }
     
     @staticmethod
-    def get_route_corridor_points(routes: List[Dict], points_per_route: int = 10) -> List[Tuple[float, float]]:
+    def get_route_corridor_points(routes: List[Dict], points_per_route: int = 20) -> List[Tuple[float, float]]:
         """
-        Sample points along route corridors for heatmap coverage.
-        Returns deduplicated list of (lat, lon) tuples (target ~30 total for speed).
+        Sample points along route corridors plus lateral offsets for area heatmap.
+        Returns deduplicated list of (lat, lon) tuples (target ~150-200 for dense coverage).
         """
         corridor_points = set()
+        
+        # Approximate km per degree at mid-latitudes
+        km_per_deg_lat = 111.0
+        km_per_deg_lon = 85.0  # Rough average for US latitudes
+        
+        # Lateral offsets: ~20km and ~40km each side
+        lateral_offsets_km = [-40, -20, 0, 20, 40]
         
         for route in routes:
             coords = route.get('geometry', {}).get('coordinates', [])
@@ -262,17 +273,18 @@ class RouteAnalyzer:
             
             for i in range(0, route_length, step):
                 lon, lat = coords[i]
-                point_lat = round(lat, 1)
-                point_lon = round(lon, 1)
-                corridor_points.add((point_lat, point_lon))
+                
+                # Add center point and lateral offsets
+                for offset_km in lateral_offsets_km:
+                    offset_lat = offset_km / km_per_deg_lat
+                    offset_lon = offset_km / km_per_deg_lon
+                    
+                    # Offset perpendicular to route direction (approximate as lat/lon mix)
+                    point_lat = round(lat + offset_lat, 2)
+                    point_lon = round(lon + offset_lon, 2)
+                    corridor_points.add((point_lat, point_lon))
         
-        result = list(corridor_points)
-        
-        if len(result) > 35:
-            step = max(1, len(result) // 35)
-            result = result[::step][:35]
-        
-        return result
+        return list(corridor_points)
     
     @staticmethod
     def get_weather_heatmap_corridor(routes: List[Dict], departure_time: datetime) -> List[Dict]:

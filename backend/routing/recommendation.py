@@ -46,7 +46,8 @@ class RouteRecommender:
         Generate a comparison tuple for route ranking.
         Lower is better.
         
-        Returns: (no_travel_miles, severe_miles, high_miles, avg_risk, duration_seconds)
+        Returns: (no_travel_miles, severe_miles, high_miles, avg_risk_bin, duration_seconds)
+        avg_risk_bin rounds to 0.05 precision so small differences are treated as ties
         """
         risk_summary = route.get('risk_summary', {})
         
@@ -56,7 +57,10 @@ class RouteRecommender:
         avg_risk = risk_summary.get('average_risk', 0)
         duration = route.get('duration_seconds', route.get('duration', 0))
         
-        return (no_travel_miles, severe_miles, high_miles, avg_risk, duration)
+        # Round avg_risk to nearest 0.05 to treat small differences as ties
+        avg_risk_bin = round(avg_risk / 0.05) * 0.05
+        
+        return (no_travel_miles, severe_miles, high_miles, avg_risk_bin, duration)
     
     @staticmethod
     def _generate_reason(best_route: Dict, all_routes: List[Dict]) -> str:
@@ -89,16 +93,27 @@ class RouteRecommender:
             other_high = [r.get('risk_summary', {}).get('high_miles', 0) for r in other_routes]
             if high < min(other_high):
                 return f"No severe weather; fewest high-risk miles ({high:.0f} vs {min(other_high):.0f} mi)"
-            elif high == min(other_high) and high > 0:
+            elif high == min(other_high):
+                # No severe or high miles differ, check avg risk
                 other_avg = [r.get('risk_summary', {}).get('average_risk', 0) for r in other_routes]
-                if avg_risk < min(other_avg):
-                    return f"Equal high-risk miles but lowest average risk ({avg_risk:.2f})"
+                min_other_avg = min(other_avg)
+                
+                # Treat differences < 0.05 as a tie
+                if abs(avg_risk - min_other_avg) >= 0.05 and avg_risk < min_other_avg:
+                    return f"Equal high-risk miles; lowest average risk ({avg_risk:.2f} vs {min_other_avg:.2f})"
+                else:
+                    # Avg risk is essentially tied, use duration
+                    other_durations = [r.get('duration_seconds', r.get('duration', 0)) / 3600 for r in other_routes]
+                    min_other_duration = min(other_durations)
+                    if best_duration < min_other_duration:
+                        if high == 0:
+                            return f"No severe or high-risk miles on any route; fastest ({best_duration:.1f}h vs {min_other_duration:.1f}h)"
+                        else:
+                            return f"Equal high-risk miles and similar avg risk; fastest ({best_duration:.1f}h vs {min_other_duration:.1f}h)"
         
+        # Fallback: duration tiebreaker
         other_durations = [r.get('duration_seconds', r.get('duration', 0)) / 3600 for r in other_routes]
         if best_duration < min(other_durations):
-            if severe == 0 and high == 0:
-                return f"All routes safe; fastest ({best_duration:.1f}h vs {min(other_durations):.1f}h)"
-            else:
-                return f"Equal risk; fastest route ({best_duration:.1f}h vs {min(other_durations):.1f}h)"
+            return f"Similar risk but fastest ({best_duration:.1f}h vs {min(other_durations):.1f}h)"
         
         return f"Best balance: {severe:.0f} mi severe, {high:.0f} mi high, {best_duration:.1f}h"

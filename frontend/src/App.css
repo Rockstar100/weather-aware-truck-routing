@@ -574,6 +574,11 @@
 
   .route-map-wrapper {
     min-height: 500px;
+    height: 500px;
+  }
+
+  .route-map {
+    height: 500px;
   }
 
   .heatmap-controls {

@@ -1,9 +1,16 @@
 import requests
 from typing import List, Dict, Tuple, Optional
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from django.core.cache import cache
 import hashlib
 import json
+
+
+def format_utc_timestamp(dt: datetime) -> str:
+    """Format datetime as proper UTC ISO string with Z suffix."""
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 
 
 class GeocodingService:
@@ -220,7 +227,7 @@ class WeatherService:
                 weather = WeatherService._extract_weather_at_time(data, timestamp)
                 weather['lat'] = lat
                 weather['lon'] = lon
-                weather['timestamp'] = timestamp.isoformat()
+                weather['timestamp'] = format_utc_timestamp(timestamp)
                 results.append(weather)
                 
             except Exception as e:
@@ -228,7 +235,7 @@ class WeatherService:
                 results.append({
                     'lat': lat,
                     'lon': lon,
-                    'timestamp': timestamp.isoformat(),
+                    'timestamp': format_utc_timestamp(timestamp),
                     'wind_speed': 0,
                     'rain': 0,
                     'snow': 0,
@@ -306,36 +313,46 @@ class WeatherService:
         if base_time.tzinfo is not None:
             base_time = base_time.replace(tzinfo=None)
         
-        cache_key = f"corridor_{len(corridor_points)}_{base_time.strftime('%Y%m%d%H')}"
+        # Include hash of coordinates to avoid collision between different routes
+        coords_str = json.dumps([(round(lat, 1), round(lon, 1)) for lat, lon in corridor_points], sort_keys=True)
+        coords_hash = hashlib.md5(coords_str.encode()).hexdigest()[:8]
+        cache_key = f"corridor_{coords_hash}_{base_time.strftime('%Y%m%d%H')}"
         cached = cache.get(cache_key)
         if cached:
             return cached
         
         result = []
         
+        # Batch with comma-separated coordinates (Open-Meteo supports up to ~100 locations)
         batch_size = 50
-        for i in range(0, len(corridor_points), batch_size):
-            batch_points = corridor_points[i:i + batch_size]
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+        
+        def fetch_batch(batch_points):
+            """Fetch weather for a batch of coordinates in a single API call."""
+            lats = ','.join(str(lat) for lat, lon in batch_points)
+            lons = ','.join(str(lon) for lat, lon in batch_points)
             
-            for lat, lon in batch_points:
-                try:
-                    response = requests.get(
-                        WeatherService.BASE_URL,
-                        params={
-                            'latitude': lat,
-                            'longitude': lon,
-                            'hourly': 'temperature_2m,wind_speed_10m,precipitation,rain,snowfall',
-                            'temperature_unit': 'fahrenheit',
-                            'wind_speed_unit': 'mph',
-                            'precipitation_unit': 'inch',
-                            'timezone': 'UTC',
-                            'forecast_days': 3
-                        },
-                        timeout=10
-                    )
-                    response.raise_for_status()
-                    data = response.json()
-                    
+            try:
+                response = requests.get(
+                    WeatherService.BASE_URL,
+                    params={
+                        'latitude': lats,
+                        'longitude': lons,
+                        'hourly': 'temperature_2m,wind_speed_10m,precipitation,rain,snowfall',
+                        'temperature_unit': 'fahrenheit',
+                        'wind_speed_unit': 'mph',
+                        'precipitation_unit': 'inch',
+                        'timezone': 'UTC',
+                        'forecast_days': 3
+                    },
+                    timeout=15
+                )
+                response.raise_for_status()
+                data = response.json()
+                
+                # Open-Meteo returns arrays for each location
+                batch_result = []
+                for idx, (lat, lon) in enumerate(batch_points):
                     hourly = data.get('hourly', {})
                     times = hourly.get('time', [])
                     
@@ -345,43 +362,63 @@ class WeatherService:
                             target_str = timestamp.strftime('%Y-%m-%dT%H:%M')
                             
                             try:
-                                index = times.index(target_str)
+                                time_index = times.index(target_str)
                             except ValueError:
-                                closest_index = 0
+                                # Find closest time
+                                time_index = 0
                                 min_diff = float('inf')
-                                for idx, time_str in enumerate(times):
+                                for t_idx, time_str in enumerate(times):
                                     time_obj = datetime.fromisoformat(time_str).replace(tzinfo=None)
                                     diff = abs((time_obj - timestamp).total_seconds())
                                     if diff < min_diff:
                                         min_diff = diff
-                                        closest_index = idx
-                                index = closest_index
+                                        time_index = t_idx
                             
-                            wind_speed = hourly.get('wind_speed_10m', [])[index] or 0
-                            rain = hourly.get('rain', [])[index] or 0
-                            snowfall_cm = hourly.get('snowfall', [])[index] or 0
-                            temperature = hourly.get('temperature_2m', [])[index] or 0
+                            # Extract data for this location index
+                            wind_data = hourly.get('wind_speed_10m', [])
+                            rain_data = hourly.get('rain', [])
+                            snow_data = hourly.get('snowfall', [])
+                            temp_data = hourly.get('temperature_2m', [])
                             
-                            result.append({
+                            # For multi-location, data is 2D: [time][location]
+                            # But API might return 1D if single location, so handle both
+                            if isinstance(wind_data[0], list) if wind_data else False:
+                                wind_speed = wind_data[time_index][idx] if time_index < len(wind_data) else 0
+                                rain = rain_data[time_index][idx] if time_index < len(rain_data) else 0
+                                snowfall_cm = snow_data[time_index][idx] if time_index < len(snow_data) else 0
+                                temperature = temp_data[time_index][idx] if time_index < len(temp_data) else 0
+                            else:
+                                # Single location or flat array
+                                wind_speed = wind_data[time_index] if time_index < len(wind_data) else 0
+                                rain = rain_data[time_index] if time_index < len(rain_data) else 0
+                                snowfall_cm = snow_data[time_index] if time_index < len(snow_data) else 0
+                                temperature = temp_data[time_index] if time_index < len(temp_data) else 0
+                            
+                            batch_result.append({
                                 'lat': lat,
                                 'lon': lon,
-                                'timestamp': timestamp.isoformat() + 'Z',
+                                'timestamp': format_utc_timestamp(timestamp),
                                 'hour_offset': hour_offset,
-                                'wind_speed': wind_speed,
-                                'rain': rain,
-                                'snow': snowfall_cm / 2.54,
-                                'temperature': temperature,
+                                'wind_speed': wind_speed or 0,
+                                'rain': rain or 0,
+                                'snow': (snowfall_cm or 0) / 2.54,
+                                'temperature': temperature or 0,
                                 'error': False
                             })
                 
-                except Exception as e:
-                    print(f"Weather API error for {lat},{lon}: {e}")
+                return batch_result
+                
+            except Exception as e:
+                print(f"Weather API batch error: {e}")
+                # Return error entries for all points
+                batch_result = []
+                for lat, lon in batch_points:
                     for hour_offset in hours_ahead:
                         timestamp = base_time + timedelta(hours=hour_offset)
-                        result.append({
+                        batch_result.append({
                             'lat': lat,
                             'lon': lon,
-                            'timestamp': timestamp.isoformat() + 'Z',
+                            'timestamp': format_utc_timestamp(timestamp),
                             'hour_offset': hour_offset,
                             'wind_speed': 0,
                             'rain': 0,
@@ -389,6 +426,17 @@ class WeatherService:
                             'temperature': 0,
                             'error': True
                         })
+                return batch_result
+        
+        # Fetch batches in parallel
+        with ThreadPoolExecutor(max_workers=4) as executor:
+            futures = []
+            for i in range(0, len(corridor_points), batch_size):
+                batch = corridor_points[i:i + batch_size]
+                futures.append(executor.submit(fetch_batch, batch))
+            
+            for future in as_completed(futures):
+                result.extend(future.result())
         
         cache.set(cache_key, result, timeout=3600)
         return result

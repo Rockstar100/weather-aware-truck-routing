@@ -37,31 +37,37 @@ export default function WeatherHeatmap({
       let intensity = 0;
 
       if (metric === 'risk') {
-        const riskLevel = RiskClassifier.classifyOverall(
-          point.wind_speed,
-          point.rain,
-          point.snow,
-          loadWeight
-        );
-        intensity = riskLevel / 5;
+        // Continuous risk score based on weather conditions
+        const windRisk = point.wind_speed / 55; // 55mph = severe
+        const rainRisk = point.rain / 1.0; // 1.0 in/hr = severe
+        const snowRisk = point.snow / 1.0; // 1.0 in/hr = severe
+        intensity = Math.max(windRisk, rainRisk, snowRisk);
       } else if (metric === 'wind') {
-        intensity = Math.min(point.wind_speed / 60, 1);
+        intensity = point.wind_speed / 55; // Normalize to 55mph
       } else if (metric === 'rain') {
-        intensity = Math.min(point.rain / 1.5, 1);
+        intensity = point.rain / 1.0; // Normalize to 1.0 in/hr
       } else if (metric === 'snow') {
-        intensity = Math.min(point.snow / 4, 1);
+        intensity = point.snow / 1.0; // Normalize to 1.0 in/hr
       }
 
+      // Clamp to [0, 1]
+      intensity = Math.min(Math.max(intensity, 0), 1);
       return [point.lat, point.lon, intensity];
     });
+
+    // Remove old layer if exists
+    if (heatLayerRef.current && map) {
+      map.removeLayer(heatLayerRef.current);
+      heatLayerRef.current = null;
+    }
 
     if (heatPoints.length > 0) {
       try {
         const layer = new HeatLayer(heatPoints, {
-          radius: 25,
-          blur: 35,
-          maxZoom: 10,
-          max: 1.0,
+          radius: 35,
+          blur: 45,
+          minOpacity: 0.4,
+          max: 0.5, // Lower max so low-risk areas still show as soft green
           gradient: {
             0.0: '#00ff00',
             0.3: '#ffff00',

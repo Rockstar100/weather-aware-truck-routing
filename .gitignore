@@ -66,3 +66,5 @@ htmlcov/
 
 # Build
 *.pyc
+test-results/
+playwright-report/
