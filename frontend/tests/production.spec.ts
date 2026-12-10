@@ -22,6 +22,21 @@ test.describe('Production verification', () => {
     // Wait for 3 route cards
     await expect(page.locator('.route-card')).toHaveCount(3, { timeout: 60000 });
     
+    // Route cards carry the same colours as the map lines
+    const cardSwatches = page.locator('.route-card .route-swatch');
+    await expect(cardSwatches).toHaveCount(3);
+    const cardColors = await cardSwatches.evaluateAll((nodes) =>
+      nodes.map((node) => getComputedStyle(node).backgroundColor)
+    );
+    expect(cardColors).toEqual(['rgb(0, 123, 255)', 'rgb(40, 167, 69)', 'rgb(255, 107, 107)']);
+
+    const legendSwatches = page.locator('.map-legend .route-swatch');
+    await expect(legendSwatches).toHaveCount(3);
+    const legendColors = await legendSwatches.evaluateAll((nodes) =>
+      nodes.map((node) => getComputedStyle(node).backgroundColor)
+    );
+    expect(legendColors).toEqual(cardColors);
+
     // Check map rendered
     await expect(page.locator('.leaflet-container')).toBeVisible();
     

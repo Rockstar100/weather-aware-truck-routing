@@ -178,6 +178,17 @@
 .route-card-header h3 {
   color: #333;
   margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.route-swatch {
+  display: inline-block;
+  width: 28px;
+  height: 8px;
+  border-radius: 4px;
+  flex: 0 0 auto;
 }
 
 .recommended-badge {

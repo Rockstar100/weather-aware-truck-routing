@@ -98,6 +98,8 @@ export const RISK_COLORS = {
   5: '#6c1e1e',
 };
 
+export const ROUTE_COLORS = ['#007bff', '#28a745', '#ff6b6b'];
+
 export const RISK_NAMES = {
   1: 'Low',
   2: 'Moderate',

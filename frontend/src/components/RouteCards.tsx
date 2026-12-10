@@ -1,5 +1,5 @@
 import type { Route } from '../types';
-import { RISK_COLORS } from '../types';
+import { RISK_COLORS, ROUTE_COLORS } from '../types';
 
 interface RouteCardsProps {
   routes: Route[];
@@ -31,7 +31,13 @@ export default function RouteCards({
           onClick={() => onSelectRoute(index)}
         >
           <div className="route-card-header">
-            <h3>Route {index + 1}</h3>
+            <h3>
+              <span
+                className="route-swatch"
+                style={{ backgroundColor: ROUTE_COLORS[index % ROUTE_COLORS.length] }}
+              />
+              Route {index + 1}
+            </h3>
             {recommendedIndex === index && (
               <span className="recommended-badge">Recommended</span>
             )}

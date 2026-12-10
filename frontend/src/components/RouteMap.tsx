@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import type { RouteAnalysisResponse } from '../types';
-import { RISK_COLORS } from '../types';
+import { RISK_COLORS, ROUTE_COLORS } from '../types';
 import WeatherHeatmap from './WeatherHeatmap';
 import { ErrorBoundary } from './ErrorBoundary';
 
@@ -73,8 +73,7 @@ export default function RouteMap({
         (coord) => [coord[1], coord[0]] as [number, number]
       );
 
-      const routeColors = ['#007bff', '#28a745', '#ff6b6b'];
-      const lineColor = routeColors[routeIndex % routeColors.length];
+      const lineColor = ROUTE_COLORS[routeIndex % ROUTE_COLORS.length];
 
       L.polyline(coordinates, {
         color: lineColor,
@@ -177,24 +176,15 @@ export default function RouteMap({
       <div className="map-legend">
         <h4>Routes</h4>
         <div className="legend-item">
-          <span
-            className="legend-color route-line"
-            style={{ backgroundColor: '#007bff', height: '3px', width: '20px' }}
-          />
+          <span className="route-swatch" style={{ backgroundColor: ROUTE_COLORS[0] }} />
           <span>Route 1</span>
         </div>
         <div className="legend-item">
-          <span
-            className="legend-color route-line"
-            style={{ backgroundColor: '#28a745', height: '3px', width: '20px' }}
-          />
+          <span className="route-swatch" style={{ backgroundColor: ROUTE_COLORS[1] }} />
           <span>Route 2</span>
         </div>
         <div className="legend-item">
-          <span
-            className="legend-color route-line"
-            style={{ backgroundColor: '#ff6b6b', height: '3px', width: '20px' }}
-          />
+          <span className="route-swatch" style={{ backgroundColor: ROUTE_COLORS[2] }} />
           <span>Route 3</span>
         </div>
         <h4 style={{ marginTop: '0.75rem' }}>Risk Levels</h4>
