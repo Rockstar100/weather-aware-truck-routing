@@ -253,7 +253,7 @@ class WeatherService:
                 'error': True
             }
         
-        target_time = timestamp.replace(minute=0, second=0, microsecond=0)
+        target_time = timestamp.replace(minute=0, second=0, microsecond=0, tzinfo=None)
         target_str = target_time.strftime('%Y-%m-%dT%H:%M')
         
         try:
@@ -262,7 +262,7 @@ class WeatherService:
             closest_index = 0
             min_diff = float('inf')
             for i, time_str in enumerate(times):
-                time_obj = datetime.fromisoformat(time_str)
+                time_obj = datetime.fromisoformat(time_str).replace(tzinfo=None)
                 diff = abs((time_obj - target_time).total_seconds())
                 if diff < min_diff:
                     min_diff = diff
@@ -303,6 +303,9 @@ class WeatherService:
         base_time: departure time for the trip
         Returns list of weather data with hour_offset for each point-hour combination.
         """
+        if base_time.tzinfo is not None:
+            base_time = base_time.replace(tzinfo=None)
+        
         cache_key = f"corridor_{len(corridor_points)}_{base_time.strftime('%Y%m%d%H')}"
         cached = cache.get(cache_key)
         if cached:
@@ -347,7 +350,7 @@ class WeatherService:
                                 closest_index = 0
                                 min_diff = float('inf')
                                 for idx, time_str in enumerate(times):
-                                    time_obj = datetime.fromisoformat(time_str)
+                                    time_obj = datetime.fromisoformat(time_str).replace(tzinfo=None)
                                     diff = abs((time_obj - timestamp).total_seconds())
                                     if diff < min_diff:
                                         min_diff = diff

@@ -4,6 +4,13 @@ import 'leaflet.heat';
 import type { WeatherGridPoint } from '../types';
 import { RiskClassifier } from '../utils/riskClassifier';
 
+declare module 'leaflet' {
+  function heatLayer(
+    latlngs: [number, number, number][],
+    options?: any
+  ): L.Layer;
+}
+
 interface WeatherHeatmapProps {
   map: L.Map | null;
   heatmapData: WeatherGridPoint[];
@@ -54,19 +61,23 @@ export default function WeatherHeatmap({
     });
 
     if (heatPoints.length > 0) {
-      heatLayerRef.current = (L as any).heatLayer(heatPoints, {
-        radius: 25,
-        blur: 35,
-        maxZoom: 10,
-        max: 1.0,
-        gradient: {
-          0.0: '#00ff00',
-          0.3: '#ffff00',
-          0.5: '#ff9900',
-          0.7: '#ff0000',
-          1.0: '#990000',
-        },
-      }).addTo(map);
+      try {
+        heatLayerRef.current = L.heatLayer(heatPoints, {
+          radius: 25,
+          blur: 35,
+          maxZoom: 10,
+          max: 1.0,
+          gradient: {
+            0.0: '#00ff00',
+            0.3: '#ffff00',
+            0.5: '#ff9900',
+            0.7: '#ff0000',
+            1.0: '#990000',
+          },
+        }).addTo(map);
+      } catch (error) {
+        console.error('Failed to create heat layer:', error);
+      }
     }
 
     return () => {

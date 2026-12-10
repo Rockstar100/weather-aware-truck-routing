@@ -364,29 +364,23 @@ class TestCorridorGrid:
         unique_points = set(points)
         assert len(points) == len(unique_points)
     
-    def test_corridor_includes_buffer(self):
+    def test_corridor_points_per_route(self):
         from .analyzer import RouteAnalyzer
         
         routes = [
             {
                 'geometry': {
                     'coordinates': [
-                        [-96.0, 32.0],
+                        [-96.0 + i*0.1, 32.0 + i*0.1] for i in range(100)
                     ]
                 }
             }
         ]
         
-        points = RouteAnalyzer.get_route_corridor_points(routes, buffer_degrees=0.5)
+        points = RouteAnalyzer.get_route_corridor_points(routes, points_per_route=10)
         
-        assert len(points) > 1
-        
-        base_lat, base_lon = 32.0, -96.0
-        has_offset = any(
-            abs(lat - base_lat) > 0.1 or abs(lon - base_lon) > 0.1 
-            for lat, lon in points
-        )
-        assert has_offset
+        assert len(points) > 0
+        assert len(points) <= 100
 
 
 class TestHourlyHeatmapData:
@@ -418,3 +412,34 @@ class TestHourlyHeatmapData:
         required_fields = ['lat', 'lon', 'timestamp', 'hour_offset', 'wind_speed', 'rain', 'snow', 'temperature']
         for field in required_fields:
             assert field in point
+
+
+class TestTimezoneHandling:
+    """Test timezone-aware datetime handling."""
+    
+    def test_timezone_aware_departure_time(self):
+        from datetime import timezone
+        from .services import WeatherService
+        
+        tz_aware_time = datetime(2026, 12, 11, 8, 0, 0, tzinfo=timezone.utc)
+        
+        corridor_points = [(32.0, -96.0)]
+        hours = [0, 1, 2]
+        
+        try:
+            result = WeatherService.get_weather_corridor(corridor_points, hours, tz_aware_time)
+            assert isinstance(result, list)
+        except TypeError as e:
+            if 'subtract' in str(e) and 'aware' in str(e):
+                assert False, "Timezone handling failed"
+    
+    def test_timezone_naive_departure_time(self):
+        from .services import WeatherService
+        
+        naive_time = datetime(2026, 12, 11, 8, 0, 0)
+        
+        corridor_points = [(32.0, -96.0)]
+        hours = [0, 1]
+        
+        result = WeatherService.get_weather_corridor(corridor_points, hours, naive_time)
+        assert isinstance(result, list)

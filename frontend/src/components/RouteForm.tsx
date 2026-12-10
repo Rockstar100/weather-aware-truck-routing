@@ -11,18 +11,39 @@ export default function RouteForm({ onSubmit, loading }: RouteFormProps) {
   const [destination, setDestination] = useState('Chicago, IL');
   const [departureDate, setDepartureDate] = useState(() => {
     const now = new Date();
-    return now.toISOString().slice(0, 16);
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    const hours = String(now.getHours()).padStart(2, '0');
+    const minutes = String(now.getMinutes()).padStart(2, '0');
+    return `${year}-${month}-${day}T${hours}:${minutes}`;
   });
   const [loadWeight, setLoadWeight] = useState('35000');
   const [checkpointInterval, setCheckpointInterval] = useState('25');
+  const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    setError(null);
+
+    const localDate = new Date(departureDate);
+    const now = new Date();
+    const maxForecast = new Date(now.getTime() + 48 * 60 * 60 * 1000);
+
+    if (localDate < now) {
+      setError('Departure time must be in the future');
+      return;
+    }
+
+    if (localDate > maxForecast) {
+      setError('Departure time must be within 48 hours');
+      return;
+    }
 
     const request: RouteRequest = {
       origin,
       destination,
-      departure_time: new Date(departureDate).toISOString(),
+      departure_time: localDate.toISOString(),
       load_weight: parseFloat(loadWeight),
       checkpoint_interval: parseFloat(checkpointInterval),
     };
@@ -33,6 +54,12 @@ export default function RouteForm({ onSubmit, loading }: RouteFormProps) {
   return (
     <form className="route-form" onSubmit={handleSubmit}>
       <h2>Route Details</h2>
+
+      {error && (
+        <div className="form-error">
+          {error}
+        </div>
+      )}
 
       <div className="form-group">
         <label htmlFor="origin">Origin</label>

@@ -1,7 +1,7 @@
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
-from .serializers import RouteRequestSerializer, WeatherHeatmapRequestSerializer
+from .serializers import RouteRequestSerializer
 from .analyzer import RouteAnalyzer
 
 
@@ -55,40 +55,6 @@ class RouteAnalysisView(APIView):
                 result['heatmap'] = heatmap_data
             
             return Response(result, status=status.HTTP_200_OK)
-            
-        except Exception as e:
-            return Response(
-                {'error': 'Internal server error', 'message': str(e)},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR
-            )
-
-
-class WeatherHeatmapView(APIView):
-    """API endpoint for weather heatmap data."""
-    
-    def post(self, request):
-        """
-        Get weather grid for heatmap visualization.
-        
-        Request body:
-        - min_lat, max_lat, min_lon, max_lon: bounds of area
-        
-        Returns:
-        - List of grid points with weather data for 0-48 hours
-        """
-        serializer = WeatherHeatmapRequestSerializer(data=request.data)
-        
-        if not serializer.is_valid():
-            return Response(
-                {'error': 'Invalid request', 'details': serializer.errors},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        
-        bounds = serializer.validated_data
-        
-        try:
-            grid_data = RouteAnalyzer.get_weather_heatmap(bounds)
-            return Response({'grid': grid_data}, status=status.HTTP_200_OK)
             
         except Exception as e:
             return Response(

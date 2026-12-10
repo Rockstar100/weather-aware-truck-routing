@@ -4,6 +4,7 @@ import 'leaflet/dist/leaflet.css';
 import type { RouteAnalysisResponse } from '../types';
 import { RISK_COLORS } from '../types';
 import WeatherHeatmap from './WeatherHeatmap';
+import { ErrorBoundary } from './ErrorBoundary';
 
 interface RouteMapProps {
   analysis: RouteAnalysisResponse;
@@ -173,11 +174,13 @@ export default function RouteMap({
     <div className="route-map-wrapper">
       <div ref={mapContainerRef} className="route-map" />
       {mapReady && analysis.heatmap && (
-        <WeatherHeatmap
-          map={mapRef.current}
-          heatmapData={analysis.heatmap}
-          loadWeight={loadWeight}
-        />
+        <ErrorBoundary fallback={<div className="heatmap-error">Weather heatmap unavailable</div>}>
+          <WeatherHeatmap
+            map={mapRef.current}
+            heatmapData={analysis.heatmap}
+            loadWeight={loadWeight}
+          />
+        </ErrorBoundary>
       )}
       <div className="map-legend">
         <h4>Legend</h4>
