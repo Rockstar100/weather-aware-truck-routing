@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import type { WeatherGridPoint } from '../types';
-import { RiskClassifier } from '../utils/riskClassifier';
 
 // @ts-ignore - leaflet.heat has no types
 import { HeatLayer } from 'leaflet.heat';
