@@ -11,6 +11,12 @@ export default function RouteForm({ onSubmit, loading }: RouteFormProps) {
   const [destination, setDestination] = useState('Chicago, IL');
   const [departureDate, setDepartureDate] = useState(() => {
     const now = new Date();
+    now.setMinutes(now.getMinutes() + 30);
+    const roundedMinutes = Math.ceil(now.getMinutes() / 15) * 15;
+    now.setMinutes(roundedMinutes);
+    now.setSeconds(0);
+    now.setMilliseconds(0);
+    
     const year = now.getFullYear();
     const month = String(now.getMonth() + 1).padStart(2, '0');
     const day = String(now.getDate()).padStart(2, '0');

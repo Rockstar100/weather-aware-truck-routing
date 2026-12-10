@@ -562,9 +562,32 @@
     min-height: 500px;
   }
 
+  .route-map-wrapper {
+    min-height: 500px;
+  }
+
   .heatmap-controls {
     top: 10px;
     right: 10px;
-    min-width: 240px;
+    min-width: 200px;
+    padding: 0.75rem;
+  }
+
+  .metric-selector {
+    grid-template-columns: 1fr 1fr;
+    gap: 0.25rem;
+  }
+
+  .metric-selector button {
+    padding: 0.4rem;
+    font-size: 0.75rem;
+  }
+
+  .app-header h1 {
+    font-size: 1.5rem;
+  }
+
+  .app-header p {
+    font-size: 0.9rem;
   }
 }

@@ -23,10 +23,16 @@ class RouteRequestSerializer(serializers.Serializer):
         return value
     
     def validate_departure_time(self, value):
-        """Validate departure time is not too far in the past."""
+        """Validate departure time with 5-minute grace window."""
+        from datetime import datetime, timedelta
         now = datetime.utcnow()
-        if value < now.replace(tzinfo=value.tzinfo) - timedelta(hours=1):
-            raise serializers.ValidationError("Departure time cannot be in the past")
+        grace_window = timedelta(minutes=5)
+        
+        if value.tzinfo:
+            now = now.replace(tzinfo=value.tzinfo)
+        
+        if value < now - grace_window:
+            raise serializers.ValidationError("Departure time must be current or future")
         return value
 
 

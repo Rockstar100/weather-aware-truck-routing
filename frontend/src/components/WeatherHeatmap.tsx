@@ -1,15 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
-import 'leaflet.heat';
 import type { WeatherGridPoint } from '../types';
 import { RiskClassifier } from '../utils/riskClassifier';
 
-declare module 'leaflet' {
-  function heatLayer(
-    latlngs: [number, number, number][],
-    options?: any
-  ): L.Layer;
-}
+// @ts-ignore - leaflet.heat has no types
+import HeatLayer from 'leaflet.heat';
 
 interface WeatherHeatmapProps {
   map: L.Map | null;
@@ -62,7 +57,7 @@ export default function WeatherHeatmap({
 
     if (heatPoints.length > 0) {
       try {
-        heatLayerRef.current = L.heatLayer(heatPoints, {
+        heatLayerRef.current = new HeatLayer(heatPoints, {
           radius: 25,
           blur: 35,
           maxZoom: 10,

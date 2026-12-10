@@ -54,40 +54,51 @@ class RouteRecommender:
         severe_miles = risk_summary.get('severe_miles', 0)
         high_miles = risk_summary.get('high_miles', 0)
         avg_risk = risk_summary.get('average_risk', 0)
-        duration = route.get('duration', 0)
+        duration = route.get('duration_seconds', route.get('duration', 0))
         
         return (no_travel_miles, severe_miles, high_miles, avg_risk, duration)
     
     @staticmethod
     def _generate_reason(best_route: Dict, all_routes: List[Dict]) -> str:
         """Generate a human-readable explanation for the recommendation."""
-        risk_summary = best_route.get('risk_summary', {})
+        best_risk = best_route.get('risk_summary', {})
+        best_duration = best_route.get('duration_seconds', best_route.get('duration', 0)) / 3600
         
-        no_travel_miles = risk_summary.get('no_travel_miles', 0)
-        severe_miles = risk_summary.get('severe_miles', 0)
-        high_miles = risk_summary.get('high_miles', 0)
+        no_travel = best_risk.get('no_travel_miles', 0)
+        severe = best_risk.get('severe_miles', 0)
+        high = best_risk.get('high_miles', 0)
+        avg_risk = best_risk.get('average_risk', 0)
         
         other_routes = [r for r in all_routes if r != best_route]
+        if not other_routes:
+            return f"Only available route ({best_duration:.1f}h)"
         
-        if no_travel_miles > 0:
-            return f"Best available: {no_travel_miles:.0f} mi No Travel conditions (all routes unsafe)"
+        if no_travel > 0:
+            min_no_travel = min(r.get('risk_summary', {}).get('no_travel_miles', 999) for r in other_routes)
+            return f"Fewest No Travel miles ({no_travel:.0f} mi vs {min_no_travel:.0f} mi)"
         
-        if severe_miles == 0 and high_miles == 0:
-            any_other_severe = any(r.get('risk_summary', {}).get('severe_miles', 0) > 0 for r in other_routes)
-            any_other_high = any(r.get('risk_summary', {}).get('high_miles', 0) > 0 for r in other_routes)
-            
-            if any_other_severe or any_other_high:
-                duration_hours = best_route.get('duration', 0) / 3600
-                return f"No severe or high-risk miles; fastest safe route ({duration_hours:.1f}h)"
+        other_severe = [r.get('risk_summary', {}).get('severe_miles', 0) for r in other_routes]
+        if severe < min(other_severe):
+            return f"Fewest severe miles ({severe:.0f} mi vs {min(other_severe):.0f} mi)"
+        elif severe == min(other_severe) and severe > 0:
+            other_high = [r.get('risk_summary', {}).get('high_miles', 0) for r in other_routes]
+            if high < min(other_high):
+                return f"Equal severe ({severe:.0f} mi) but fewer high-risk miles ({high:.0f} vs {min(other_high):.0f} mi)"
+        
+        if severe == 0:
+            other_high = [r.get('risk_summary', {}).get('high_miles', 0) for r in other_routes]
+            if high < min(other_high):
+                return f"No severe weather; fewest high-risk miles ({high:.0f} vs {min(other_high):.0f} mi)"
+            elif high == min(other_high) and high > 0:
+                other_avg = [r.get('risk_summary', {}).get('average_risk', 0) for r in other_routes]
+                if avg_risk < min(other_avg):
+                    return f"Equal high-risk miles but lowest average risk ({avg_risk:.2f})"
+        
+        other_durations = [r.get('duration_seconds', r.get('duration', 0)) / 3600 for r in other_routes]
+        if best_duration < min(other_durations):
+            if severe == 0 and high == 0:
+                return f"All routes safe; fastest ({best_duration:.1f}h vs {min(other_durations):.1f}h)"
             else:
-                return "All routes equally safe; shortest travel time"
+                return f"Equal risk; fastest route ({best_duration:.1f}h vs {min(other_durations):.1f}h)"
         
-        if severe_miles == 0:
-            other_severe = sum(r.get('risk_summary', {}).get('severe_miles', 0) for r in other_routes)
-            if other_severe > 0:
-                return f"Avoids severe weather; {high_miles:.0f} mi high-risk (others have severe)"
-        
-        if severe_miles < 10:
-            return f"Fewest severe miles ({severe_miles:.0f} mi); safest option"
-        
-        return f"Best balance of risk and time ({severe_miles:.0f} mi severe, {high_miles:.0f} mi high)"
+        return f"Best balance: {severe:.0f} mi severe, {high:.0f} mi high, {best_duration:.1f}h"

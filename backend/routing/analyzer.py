@@ -103,6 +103,7 @@ class RouteAnalyzer:
             weather = weather_data[i]
             risk_info = RiskClassifier.classify_checkpoint(weather, load_weight)
             
+            checkpoint['eta'] = checkpoint['eta'].isoformat() + 'Z'
             checkpoint['weather'] = weather
             checkpoint['risk_level'] = risk_info['risk_level']
             checkpoint['risk_level_name'] = risk_info['risk_level_name']
