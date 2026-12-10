@@ -261,6 +261,16 @@
   color: #666;
 }
 
+.risk-all-low {
+  padding: 0.75rem;
+  background: #d4edda;
+  border: 1px solid #c3e6cb;
+  border-radius: 4px;
+  color: #155724;
+  font-size: 0.85rem;
+  text-align: center;
+}
+
 .route-map-wrapper {
   position: relative;
   height: 100%;

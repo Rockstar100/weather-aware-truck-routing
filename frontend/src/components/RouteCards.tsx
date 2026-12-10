@@ -54,6 +54,9 @@ export default function RouteCards({
 
           <div className="risk-breakdown">
             <h4>Weather Risk</h4>
+            {(route.risk_summary.no_travel_miles > 0 || 
+              route.risk_summary.severe_miles > 0 || 
+              route.risk_summary.high_miles > 0) ? (
             <div className="risk-bars">
               {route.risk_summary.no_travel_miles > 0 && (
                 <div className="risk-bar-row">
@@ -118,6 +121,9 @@ export default function RouteCards({
                 </div>
               )}
             </div>
+            ) : (
+              <div className="risk-all-low">All conditions: Low risk</div>
+            )}
             <div className="max-risk">
               Max Risk: <strong>{route.risk_summary.max_risk_name}</strong>
             </div>

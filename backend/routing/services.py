@@ -381,7 +381,7 @@ class WeatherService:
                         result.append({
                             'lat': lat,
                             'lon': lon,
-                            'timestamp': timestamp.isoformat(),
+                            'timestamp': timestamp.isoformat() + 'Z',
                             'hour_offset': hour_offset,
                             'wind_speed': 0,
                             'rain': 0,

@@ -71,13 +71,8 @@ export default function RouteMap({
         (coord) => [coord[1], coord[0]] as [number, number]
       );
 
-      const lineColor = isRecommended
-        ? '#007bff'
-        : routeIndex === 0
-        ? '#28a745'
-        : routeIndex === 1
-        ? '#ffc107'
-        : '#dc3545';
+      const routeColors = ['#007bff', '#28a745', '#ff6b6b'];
+      const lineColor = routeColors[routeIndex % routeColors.length];
 
       L.polyline(coordinates, {
         color: lineColor,
@@ -88,16 +83,21 @@ export default function RouteMap({
       coordinates.forEach((coord) => bounds.extend(coord));
 
       if (isSelected) {
-        route.checkpoints.forEach((checkpoint) => {
+        const checkpointStep = route.checkpoints.length > 30 ? 2 : 1;
+        route.checkpoints.forEach((checkpoint, idx) => {
+          if (idx % checkpointStep !== 0 && idx !== 0 && idx !== route.checkpoints.length - 1) {
+            return;
+          }
+          
           const riskLevel = checkpoint.risk_level || 1;
           const markerColor = RISK_COLORS[riskLevel as keyof typeof RISK_COLORS];
 
           const marker = L.circleMarker([checkpoint.lat, checkpoint.lon], {
-            radius: 6,
+            radius: 5,
             fillColor: markerColor,
             fillOpacity: 0.8,
             color: '#fff',
-            weight: 2,
+            weight: 1.5,
           });
 
           const eta = new Date(checkpoint.eta);
@@ -109,24 +109,6 @@ export default function RouteMap({
               )} mi</p>
               <p><strong>ETA:</strong> ${eta.toLocaleString()}</p>
               <p><strong>Risk:</strong> ${checkpoint.risk_level_name || 'N/A'}</p>
-              ${
-                checkpoint.weather
-                  ? `
-                <p><strong>Wind:</strong> ${checkpoint.weather.wind_speed.toFixed(
-                  1
-                )} mph</p>
-                <p><strong>Rain:</strong> ${checkpoint.weather.rain.toFixed(
-                  2
-                )} in/hr</p>
-                <p><strong>Snow:</strong> ${checkpoint.weather.snow.toFixed(
-                  2
-                )} in/hr</p>
-                <p><strong>Temp:</strong> ${checkpoint.weather.temperature.toFixed(
-                  1
-                )}°F</p>
-              `
-                  : ''
-              }
               ${checkpoint.risk_reason ? `<p class="risk-reason">${checkpoint.risk_reason}</p>` : ''}
             </div>
           `;

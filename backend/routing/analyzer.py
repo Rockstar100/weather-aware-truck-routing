@@ -245,10 +245,10 @@ class RouteAnalyzer:
         }
     
     @staticmethod
-    def get_route_corridor_points(routes: List[Dict], points_per_route: int = 15) -> List[Tuple[float, float]]:
+    def get_route_corridor_points(routes: List[Dict], points_per_route: int = 10) -> List[Tuple[float, float]]:
         """
         Sample points along route corridors for heatmap coverage.
-        Returns deduplicated list of (lat, lon) tuples (target ~100 total).
+        Returns deduplicated list of (lat, lon) tuples (target ~30 total for speed).
         """
         corridor_points = set()
         
@@ -268,9 +268,9 @@ class RouteAnalyzer:
         
         result = list(corridor_points)
         
-        if len(result) > 100:
-            step = max(1, len(result) // 100)
-            result = result[::step][:100]
+        if len(result) > 35:
+            step = max(1, len(result) // 35)
+            result = result[::step][:35]
         
         return result
     
