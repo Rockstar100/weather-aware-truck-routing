@@ -244,32 +244,38 @@ class RouteAnalyzer:
         }
     
     @staticmethod
-    def get_route_corridor_bounds(routes: List[Dict], buffer_degrees: float = 0.5) -> Dict:
-        """Calculate bounding box for all routes with buffer."""
-        all_coords = []
+    def get_route_corridor_points(routes: List[Dict], points_per_route: int = 50, buffer_degrees: float = 0.3) -> List[Tuple[float, float]]:
+        """
+        Sample points along and around each route's corridor for dense heatmap coverage.
+        Returns deduplicated list of (lat, lon) tuples.
+        """
+        corridor_points = set()
+        
         for route in routes:
             coords = route.get('geometry', {}).get('coordinates', [])
-            all_coords.extend(coords)
+            if not coords:
+                continue
+            
+            route_length = len(coords)
+            step = max(1, route_length // points_per_route)
+            
+            for i in range(0, route_length, step):
+                lon, lat = coords[i]
+                
+                for lat_offset in [0, buffer_degrees, -buffer_degrees]:
+                    for lon_offset in [0, buffer_degrees, -buffer_degrees]:
+                        point_lat = round(lat + lat_offset, 2)
+                        point_lon = round(lon + lon_offset, 2)
+                        corridor_points.add((point_lat, point_lon))
         
-        if not all_coords:
-            return {'min_lat': 0, 'max_lat': 0, 'min_lon': 0, 'max_lon': 0}
-        
-        lats = [c[1] for c in all_coords]
-        lons = [c[0] for c in all_coords]
-        
-        return {
-            'min_lat': min(lats) - buffer_degrees,
-            'max_lat': max(lats) + buffer_degrees,
-            'min_lon': min(lons) - buffer_degrees,
-            'max_lon': max(lons) + buffer_degrees
-        }
+        return list(corridor_points)
     
     @staticmethod
-    def get_weather_heatmap(bounds: Dict, departure_time: datetime) -> List[Dict]:
+    def get_weather_heatmap_corridor(routes: List[Dict], departure_time: datetime) -> List[Dict]:
         """
-        Get weather data grid for heatmap visualization.
-        bounds: {'min_lat', 'max_lat', 'min_lon', 'max_lon'}
-        Returns grid of weather data for 0-48 hours from departure_time.
+        Get weather data along route corridor for heatmap visualization.
+        Returns weather data for all 49 hours (0-48) at points along the routes.
         """
+        corridor_points = RouteAnalyzer.get_route_corridor_points(routes)
         hours = list(range(0, 49))
-        return WeatherService.get_weather_grid(bounds, hours, departure_time)
+        return WeatherService.get_weather_corridor(corridor_points, hours, departure_time)

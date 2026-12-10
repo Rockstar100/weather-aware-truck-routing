@@ -480,6 +480,20 @@
   font-size: 0.85rem;
   font-weight: 500;
   color: #333;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.forecast-label {
+  font-size: 0.75rem;
+  color: #666;
+}
+
+.forecast-time {
+  font-size: 0.9rem;
+  color: #667eea;
+  font-weight: 600;
 }
 
 .slider {

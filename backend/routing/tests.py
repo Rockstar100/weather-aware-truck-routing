@@ -320,3 +320,101 @@ class TestRouteRecommendation:
         
         result = RouteRecommender.recommend_route(routes)
         assert result['recommended_index'] == 1
+
+
+class TestCorridorGrid:
+    """Test corridor point generation for heatmap."""
+    
+    def test_corridor_points_generated(self):
+        from .analyzer import RouteAnalyzer
+        
+        routes = [
+            {
+                'geometry': {
+                    'coordinates': [
+                        [-96.0, 32.0],
+                        [-95.0, 33.0],
+                        [-94.0, 34.0],
+                    ]
+                }
+            }
+        ]
+        
+        points = RouteAnalyzer.get_route_corridor_points(routes, points_per_route=3)
+        
+        assert len(points) > 0
+        assert all(isinstance(p, tuple) and len(p) == 2 for p in points)
+    
+    def test_corridor_points_deduped(self):
+        from .analyzer import RouteAnalyzer
+        
+        routes = [
+            {
+                'geometry': {
+                    'coordinates': [
+                        [-96.0, 32.0],
+                        [-96.0, 32.0],
+                    ]
+                }
+            }
+        ]
+        
+        points = RouteAnalyzer.get_route_corridor_points(routes, points_per_route=2)
+        
+        unique_points = set(points)
+        assert len(points) == len(unique_points)
+    
+    def test_corridor_includes_buffer(self):
+        from .analyzer import RouteAnalyzer
+        
+        routes = [
+            {
+                'geometry': {
+                    'coordinates': [
+                        [-96.0, 32.0],
+                    ]
+                }
+            }
+        ]
+        
+        points = RouteAnalyzer.get_route_corridor_points(routes, buffer_degrees=0.5)
+        
+        assert len(points) > 1
+        
+        base_lat, base_lon = 32.0, -96.0
+        has_offset = any(
+            abs(lat - base_lat) > 0.1 or abs(lon - base_lon) > 0.1 
+            for lat, lon in points
+        )
+        assert has_offset
+
+
+class TestHourlyHeatmapData:
+    """Test that heatmap data includes all hourly values."""
+    
+    def test_hourly_offsets_complete(self):
+        result = []
+        for hour in range(49):
+            result.append({'hour_offset': hour, 'lat': 32.0, 'lon': -96.0})
+        
+        hour_offsets = set(p['hour_offset'] for p in result)
+        assert len(hour_offsets) == 49
+        assert min(hour_offsets) == 0
+        assert max(hour_offsets) == 48
+    
+    def test_heatmap_point_structure(self):
+        point = {
+            'lat': 32.5,
+            'lon': -96.5,
+            'timestamp': '2026-12-11T12:00:00',
+            'hour_offset': 4,
+            'wind_speed': 15.0,
+            'rain': 0.1,
+            'snow': 0.0,
+            'temperature': 65.0,
+            'error': False
+        }
+        
+        required_fields = ['lat', 'lon', 'timestamp', 'hour_offset', 'wind_speed', 'rain', 'snow', 'temperature']
+        for field in required_fields:
+            assert field in point

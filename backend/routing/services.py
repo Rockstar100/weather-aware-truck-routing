@@ -295,46 +295,97 @@ class WeatherService:
         return f"weather_{hashlib.md5(data_str.encode()).hexdigest()}"
     
     @staticmethod
-    def get_weather_grid(bounds: Dict, hours_ahead: List[int], base_time: datetime) -> List[Dict]:
+    def get_weather_corridor(corridor_points: List[Tuple[float, float]], hours_ahead: List[int], base_time: datetime) -> List[Dict]:
         """
-        Get weather grid for heatmap visualization.
-        bounds: {'min_lat', 'max_lat', 'min_lon', 'max_lon'}
+        Get weather data for corridor points at all requested hours.
+        corridor_points: list of (lat, lon) tuples
         hours_ahead: list of hour offsets from base_time (0-48)
         base_time: departure time for the trip
-        Returns list of grid points with weather at each time.
+        Returns list of weather data with hour_offset for each point-hour combination.
         """
-        cache_key = f"grid_{bounds['min_lat']:.1f}_{bounds['max_lat']:.1f}_{bounds['min_lon']:.1f}_{bounds['max_lon']:.1f}_{base_time.strftime('%Y%m%d%H')}"
+        cache_key = f"corridor_{len(corridor_points)}_{base_time.strftime('%Y%m%d%H')}"
         cached = cache.get(cache_key)
         if cached:
             return cached
         
-        max_grid_points = 8
-        lat_range = bounds['max_lat'] - bounds['min_lat']
-        lon_range = bounds['max_lon'] - bounds['min_lon']
-        
-        lat_count = min(max_grid_points, max(3, int(lat_range / 1.0) + 1))
-        lon_count = min(max_grid_points, max(3, int(lon_range / 1.0) + 1))
-        
-        lats = [bounds['min_lat'] + (lat_range * i / (lat_count - 1)) for i in range(lat_count)]
-        lons = [bounds['min_lon'] + (lon_range * i / (lon_count - 1)) for i in range(lon_count)]
-        
-        hour_sample = [0, 6, 12, 18, 24, 36, 48]
-        
-        grid_points = []
-        for lat in lats:
-            for lon in lons:
-                for hour in hour_sample:
-                    timestamp = base_time + timedelta(hours=hour)
-                    grid_points.append((lat, lon, timestamp))
-        
-        weather_data = WeatherService.get_weather_batch(grid_points)
-        
         result = []
-        for i, weather in enumerate(weather_data):
-            weather_copy = weather.copy()
-            hour_idx = i % len(hour_sample)
-            weather_copy['hour_offset'] = hour_sample[hour_idx]
-            result.append(weather_copy)
+        
+        batch_size = 50
+        for i in range(0, len(corridor_points), batch_size):
+            batch_points = corridor_points[i:i + batch_size]
+            
+            for lat, lon in batch_points:
+                try:
+                    response = requests.get(
+                        WeatherService.BASE_URL,
+                        params={
+                            'latitude': lat,
+                            'longitude': lon,
+                            'hourly': 'temperature_2m,wind_speed_10m,precipitation,rain,snowfall',
+                            'temperature_unit': 'fahrenheit',
+                            'wind_speed_unit': 'mph',
+                            'precipitation_unit': 'inch',
+                            'timezone': 'UTC',
+                            'forecast_days': 3
+                        },
+                        timeout=10
+                    )
+                    response.raise_for_status()
+                    data = response.json()
+                    
+                    hourly = data.get('hourly', {})
+                    times = hourly.get('time', [])
+                    
+                    if times:
+                        for hour_offset in hours_ahead:
+                            timestamp = base_time + timedelta(hours=hour_offset)
+                            target_str = timestamp.strftime('%Y-%m-%dT%H:%M')
+                            
+                            try:
+                                index = times.index(target_str)
+                            except ValueError:
+                                closest_index = 0
+                                min_diff = float('inf')
+                                for idx, time_str in enumerate(times):
+                                    time_obj = datetime.fromisoformat(time_str)
+                                    diff = abs((time_obj - timestamp).total_seconds())
+                                    if diff < min_diff:
+                                        min_diff = diff
+                                        closest_index = idx
+                                index = closest_index
+                            
+                            wind_speed = hourly.get('wind_speed_10m', [])[index] or 0
+                            rain = hourly.get('rain', [])[index] or 0
+                            snowfall_cm = hourly.get('snowfall', [])[index] or 0
+                            temperature = hourly.get('temperature_2m', [])[index] or 0
+                            
+                            result.append({
+                                'lat': lat,
+                                'lon': lon,
+                                'timestamp': timestamp.isoformat(),
+                                'hour_offset': hour_offset,
+                                'wind_speed': wind_speed,
+                                'rain': rain,
+                                'snow': snowfall_cm / 2.54,
+                                'temperature': temperature,
+                                'error': False
+                            })
+                
+                except Exception as e:
+                    print(f"Weather API error for {lat},{lon}: {e}")
+                    for hour_offset in hours_ahead:
+                        timestamp = base_time + timedelta(hours=hour_offset)
+                        result.append({
+                            'lat': lat,
+                            'lon': lon,
+                            'timestamp': timestamp.isoformat(),
+                            'hour_offset': hour_offset,
+                            'wind_speed': 0,
+                            'rain': 0,
+                            'snow': 0,
+                            'temperature': 0,
+                            'error': True
+                        })
         
         cache.set(cache_key, result, timeout=3600)
         return result

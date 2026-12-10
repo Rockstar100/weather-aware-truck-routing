@@ -48,13 +48,11 @@ class RouteAnalysisView(APIView):
                 return Response(result, status=status.HTTP_400_BAD_REQUEST)
             
             if 'routes' in result and result['routes']:
-                bounds = RouteAnalyzer.get_route_corridor_bounds(result['routes'])
-                heatmap_data = RouteAnalyzer.get_weather_heatmap(
-                    bounds,
+                heatmap_data = RouteAnalyzer.get_weather_heatmap_corridor(
+                    result['routes'],
                     data['departure_time']
                 )
                 result['heatmap'] = heatmap_data
-                result['heatmap_bounds'] = bounds
             
             return Response(result, status=status.HTTP_200_OK)
             

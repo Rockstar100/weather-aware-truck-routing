@@ -29,12 +29,7 @@ export default function WeatherHeatmap({
 
     if (!isVisible) return;
 
-    const availableHours = [...new Set(heatmapData.map(p => p.hour_offset))].sort((a, b) => a - b);
-    const closestHour = availableHours.reduce((prev, curr) => 
-      Math.abs(curr - currentHour) < Math.abs(prev - currentHour) ? curr : prev
-    );
-    
-    const hourData = heatmapData.filter((point) => point.hour_offset === closestHour);
+    const hourData = heatmapData.filter((point) => point.hour_offset === currentHour);
 
     const heatPoints: [number, number, number][] = hourData.map((point) => {
       let intensity = 0;
@@ -84,6 +79,18 @@ export default function WeatherHeatmap({
   if (!heatmapData || heatmapData.length === 0) return null;
 
   const maxHour = Math.max(...heatmapData.map((p) => p.hour_offset));
+  
+  const forecastTime = heatmapData.find((p) => p.hour_offset === currentHour)?.timestamp;
+  const forecastDate = forecastTime ? new Date(forecastTime) : null;
+  const forecastDisplay = forecastDate 
+    ? forecastDate.toLocaleString('en-US', { 
+        month: 'short', 
+        day: 'numeric', 
+        hour: 'numeric', 
+        minute: '2-digit',
+        timeZoneName: 'short'
+      })
+    : `+${currentHour}h`;
 
   return (
     <div className="heatmap-controls">
@@ -129,7 +136,10 @@ export default function WeatherHeatmap({
           </div>
 
           <div className="hour-slider">
-            <label>Forecast Time: +{currentHour} hours</label>
+            <label>
+              <span className="forecast-label">Forecast Time:</span>
+              <span className="forecast-time">{forecastDisplay}</span>
+            </label>
             <input
               type="range"
               min="0"
