@@ -1,22 +1,26 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import type { RouteAnalysisResponse } from '../types';
 import { RISK_COLORS } from '../types';
+import WeatherHeatmap from './WeatherHeatmap';
 
 interface RouteMapProps {
   analysis: RouteAnalysisResponse;
   selectedRouteIndex: number | null;
+  loadWeight: number;
 }
 
 export default function RouteMap({
   analysis,
   selectedRouteIndex,
+  loadWeight,
 }: RouteMapProps) {
   const mapRef = useRef<L.Map | null>(null);
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const routeLayersRef = useRef<L.LayerGroup[]>([]);
   const checkpointLayersRef = useRef<L.LayerGroup[]>([]);
+  const [mapReady, setMapReady] = useState(false);
 
   useEffect(() => {
     if (!mapContainerRef.current) return;
@@ -31,12 +35,15 @@ export default function RouteMap({
         attribution:
           '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
       }).addTo(mapRef.current);
+
+      setMapReady(true);
     }
 
     return () => {
       if (mapRef.current) {
         mapRef.current.remove();
         mapRef.current = null;
+        setMapReady(false);
       }
     };
   }, []);
@@ -165,6 +172,13 @@ export default function RouteMap({
   return (
     <div className="route-map-wrapper">
       <div ref={mapContainerRef} className="route-map" />
+      {mapReady && analysis.heatmap && (
+        <WeatherHeatmap
+          map={mapRef.current}
+          heatmapData={analysis.heatmap}
+          loadWeight={loadWeight}
+        />
+      )}
       <div className="map-legend">
         <h4>Legend</h4>
         <div className="legend-item">

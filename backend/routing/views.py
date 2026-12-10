@@ -47,6 +47,15 @@ class RouteAnalysisView(APIView):
             if 'error' in result:
                 return Response(result, status=status.HTTP_400_BAD_REQUEST)
             
+            if 'routes' in result and result['routes']:
+                bounds = RouteAnalyzer.get_route_corridor_bounds(result['routes'])
+                heatmap_data = RouteAnalyzer.get_weather_heatmap(
+                    bounds,
+                    data['departure_time']
+                )
+                result['heatmap'] = heatmap_data
+                result['heatmap_bounds'] = bounds
+            
             return Response(result, status=status.HTTP_200_OK)
             
         except Exception as e:

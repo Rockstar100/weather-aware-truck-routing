@@ -104,11 +104,18 @@ class RoutingService:
         mid_lat = (lat1 + lat2) / 2
         mid_lon = (lon1 + lon2) / 2
         
+        distance = ((lat2 - lat1)**2 + (lon2 - lon1)**2)**0.5
+        offset_scale = max(0.3, min(2.0, distance * 0.1))
+        
         offsets = [
-            (0.5, 0.5),
-            (-0.5, 0.5),
-            (0.5, -0.5),
-            (-0.5, -0.5)
+            (offset_scale, 0),
+            (-offset_scale, 0),
+            (0, offset_scale),
+            (0, -offset_scale),
+            (offset_scale * 0.7, offset_scale * 0.7),
+            (-offset_scale * 0.7, offset_scale * 0.7),
+            (offset_scale * 0.7, -offset_scale * 0.7),
+            (-offset_scale * 0.7, -offset_scale * 0.7),
         ]
         
         for offset_lat, offset_lon in offsets:
@@ -132,7 +139,7 @@ class RoutingService:
                 
                 if data.get('code') == 'Ok' and data.get('routes'):
                     route = data['routes'][0]
-                    if not RoutingService._is_duplicate_route(route, routes):
+                    if not RoutingService._is_duplicate_route(route, routes, threshold=0.1):
                         routes.append(route)
             except:
                 continue
@@ -288,42 +295,46 @@ class WeatherService:
         return f"weather_{hashlib.md5(data_str.encode()).hexdigest()}"
     
     @staticmethod
-    def get_weather_grid(bounds: Dict, hours_ahead: List[int]) -> List[Dict]:
+    def get_weather_grid(bounds: Dict, hours_ahead: List[int], base_time: datetime) -> List[Dict]:
         """
         Get weather grid for heatmap visualization.
         bounds: {'min_lat', 'max_lat', 'min_lon', 'max_lon'}
-        hours_ahead: list of hour offsets from now (0-48)
+        hours_ahead: list of hour offsets from base_time (0-48)
+        base_time: departure time for the trip
         Returns list of grid points with weather at each time.
         """
-        cache_key = f"grid_{bounds['min_lat']}_{bounds['max_lat']}_{bounds['min_lon']}_{bounds['max_lon']}"
+        cache_key = f"grid_{bounds['min_lat']:.1f}_{bounds['max_lat']:.1f}_{bounds['min_lon']:.1f}_{bounds['max_lon']:.1f}_{base_time.strftime('%Y%m%d%H')}"
         cached = cache.get(cache_key)
         if cached:
             return cached
         
-        grid_resolution = 0.5
+        max_grid_points = 8
+        lat_range = bounds['max_lat'] - bounds['min_lat']
+        lon_range = bounds['max_lon'] - bounds['min_lon']
         
-        lats = []
-        lat = bounds['min_lat']
-        while lat <= bounds['max_lat']:
-            lats.append(lat)
-            lat += grid_resolution
+        lat_count = min(max_grid_points, max(3, int(lat_range / 1.0) + 1))
+        lon_count = min(max_grid_points, max(3, int(lon_range / 1.0) + 1))
         
-        lons = []
-        lon = bounds['min_lon']
-        while lon <= bounds['max_lon']:
-            lons.append(lon)
-            lon += grid_resolution
+        lats = [bounds['min_lat'] + (lat_range * i / (lat_count - 1)) for i in range(lat_count)]
+        lons = [bounds['min_lon'] + (lon_range * i / (lon_count - 1)) for i in range(lon_count)]
         
-        base_time = datetime.utcnow().replace(minute=0, second=0, microsecond=0)
+        hour_sample = [0, 6, 12, 18, 24, 36, 48]
         
         grid_points = []
         for lat in lats:
             for lon in lons:
-                for hour in hours_ahead:
+                for hour in hour_sample:
                     timestamp = base_time + timedelta(hours=hour)
                     grid_points.append((lat, lon, timestamp))
         
         weather_data = WeatherService.get_weather_batch(grid_points)
         
-        cache.set(cache_key, weather_data, timeout=3600)
-        return weather_data
+        result = []
+        for i, weather in enumerate(weather_data):
+            weather_copy = weather.copy()
+            hour_idx = i % len(hour_sample)
+            weather_copy['hour_offset'] = hour_sample[hour_idx]
+            result.append(weather_copy)
+        
+        cache.set(cache_key, result, timeout=3600)
+        return result

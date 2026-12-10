@@ -11,12 +11,14 @@ function App() {
   const [error, setError] = useState<string | null>(null);
   const [analysis, setAnalysis] = useState<RouteAnalysisResponse | null>(null);
   const [selectedRouteIndex, setSelectedRouteIndex] = useState<number | null>(null);
+  const [loadWeight, setLoadWeight] = useState<number>(35000);
 
   const handleSubmit = async (request: RouteRequest) => {
     setLoading(true);
     setError(null);
     setAnalysis(null);
     setSelectedRouteIndex(null);
+    setLoadWeight(request.load_weight);
 
     try {
       const result = await analyzeRoutes(request);
@@ -62,6 +64,7 @@ function App() {
             <RouteMap
               analysis={analysis}
               selectedRouteIndex={selectedRouteIndex}
+              loadWeight={loadWeight}
             />
           ) : (
             <div className="map-placeholder">

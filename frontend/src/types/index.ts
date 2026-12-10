@@ -57,6 +57,13 @@ export interface RouteAnalysisResponse {
   recommendation_reason: string;
   origin: Location;
   destination: Location;
+  heatmap?: WeatherGridPoint[];
+  heatmap_bounds?: {
+    min_lat: number;
+    max_lat: number;
+    min_lon: number;
+    max_lon: number;
+  };
 }
 
 export interface RouteRequest {
@@ -75,6 +82,8 @@ export interface WeatherGridPoint {
   rain: number;
   snow: number;
   temperature: number;
+  hour_offset: number;
+  error?: boolean;
 }
 
 export interface WeatherHeatmapResponse {

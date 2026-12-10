@@ -244,11 +244,32 @@ class RouteAnalyzer:
         }
     
     @staticmethod
-    def get_weather_heatmap(bounds: Dict) -> List[Dict]:
+    def get_route_corridor_bounds(routes: List[Dict], buffer_degrees: float = 0.5) -> Dict:
+        """Calculate bounding box for all routes with buffer."""
+        all_coords = []
+        for route in routes:
+            coords = route.get('geometry', {}).get('coordinates', [])
+            all_coords.extend(coords)
+        
+        if not all_coords:
+            return {'min_lat': 0, 'max_lat': 0, 'min_lon': 0, 'max_lon': 0}
+        
+        lats = [c[1] for c in all_coords]
+        lons = [c[0] for c in all_coords]
+        
+        return {
+            'min_lat': min(lats) - buffer_degrees,
+            'max_lat': max(lats) + buffer_degrees,
+            'min_lon': min(lons) - buffer_degrees,
+            'max_lon': max(lons) + buffer_degrees
+        }
+    
+    @staticmethod
+    def get_weather_heatmap(bounds: Dict, departure_time: datetime) -> List[Dict]:
         """
         Get weather data grid for heatmap visualization.
         bounds: {'min_lat', 'max_lat', 'min_lon', 'max_lon'}
-        Returns grid of weather data for 0-48 hours.
+        Returns grid of weather data for 0-48 hours from departure_time.
         """
-        hours = list(range(0, 49, 3))
-        return WeatherService.get_weather_grid(bounds, hours)
+        hours = list(range(0, 49))
+        return WeatherService.get_weather_grid(bounds, hours, departure_time)
