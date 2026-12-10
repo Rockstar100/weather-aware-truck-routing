@@ -4,7 +4,7 @@ import type { WeatherGridPoint } from '../types';
 import { RiskClassifier } from '../utils/riskClassifier';
 
 // @ts-ignore - leaflet.heat has no types
-import HeatLayer from 'leaflet.heat';
+import { HeatLayer } from 'leaflet.heat';
 
 interface WeatherHeatmapProps {
   map: L.Map | null;
@@ -20,7 +20,7 @@ export default function WeatherHeatmap({
   const [currentHour, setCurrentHour] = useState(0);
   const [isVisible, setIsVisible] = useState(true);
   const [metric, setMetric] = useState<'risk' | 'wind' | 'rain' | 'snow'>('risk');
-  const heatLayerRef = useRef<L.Layer | null>(null);
+  const heatLayerRef = useRef<any>(null);
 
   useEffect(() => {
     if (!map || !heatmapData || heatmapData.length === 0) return;
@@ -57,7 +57,7 @@ export default function WeatherHeatmap({
 
     if (heatPoints.length > 0) {
       try {
-        heatLayerRef.current = new HeatLayer(heatPoints, {
+        const layer = new HeatLayer(heatPoints, {
           radius: 25,
           blur: 35,
           maxZoom: 10,
@@ -69,7 +69,10 @@ export default function WeatherHeatmap({
             0.7: '#ff0000',
             1.0: '#990000',
           },
-        }).addTo(map);
+        });
+        // @ts-ignore - HeatLayer extends L.Layer but types are incomplete
+        layer.addTo(map);
+        heatLayerRef.current = layer;
       } catch (error) {
         console.error('Failed to create heat layer:', error);
       }

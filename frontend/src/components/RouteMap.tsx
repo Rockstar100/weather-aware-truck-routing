@@ -62,7 +62,6 @@ export default function RouteMap({
     analysis.routes.forEach((route, routeIndex) => {
       const isSelected =
         selectedRouteIndex === null || selectedRouteIndex === routeIndex;
-      const isRecommended = routeIndex === analysis.recommended_index;
 
       const routeLayer = L.layerGroup();
       const checkpointLayer = L.layerGroup();
