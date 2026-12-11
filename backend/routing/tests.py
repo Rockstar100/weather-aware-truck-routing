@@ -381,6 +381,49 @@ class TestRouteRecommendation:
         assert 'fastest' in result['reason']
         assert 'Best balance' not in result['reason']
 
+    def test_moderate_tie_explains_gap_versus_fastest(self):
+        """Denver-like case: two routes share 0 moderate miles, so the
+        winner is not the fastest and must not be described as fastest."""
+        routes = [
+            {
+                'duration_seconds': 9.0 * 3600,
+                'risk_summary': {
+                    'no_travel_miles': 0,
+                    'severe_miles': 0,
+                    'high_miles': 0,
+                    'moderate_miles': 50,
+                    'average_risk': 1.15,
+                }
+            },
+            {
+                'duration_seconds': 9.8 * 3600,
+                'risk_summary': {
+                    'no_travel_miles': 0,
+                    'severe_miles': 0,
+                    'high_miles': 0,
+                    'moderate_miles': 0,
+                    'average_risk': 1.00,
+                }
+            },
+            {
+                'duration_seconds': 10.4 * 3600,
+                'risk_summary': {
+                    'no_travel_miles': 0,
+                    'severe_miles': 0,
+                    'high_miles': 0,
+                    'moderate_miles': 0,
+                    'average_risk': 1.00,
+                }
+            },
+        ]
+
+        result = RouteRecommender.recommend_route(routes)
+        assert result['recommended_index'] == 1
+        assert result['reason'] == (
+            'Fewer moderate-risk miles (0 vs 50 mi); 0.8h slower than fastest'
+        )
+        assert '; fastest' not in result['reason']
+
 
 class TestCorridorGrid:
     """Test corridor point generation for heatmap."""
