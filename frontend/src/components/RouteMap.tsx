@@ -114,7 +114,12 @@ export default function RouteMap({
             </div>
           `;
 
-          marker.bindPopup(popupContent);
+          const isDesktop = window.innerWidth > 1200;
+          marker.bindPopup(popupContent, {
+            autoPan: true,
+            autoPanPaddingTopLeft: isDesktop ? [24, 220] : [12, 12],
+            autoPanPaddingBottomRight: isDesktop ? [340, 24] : [12, 96],
+          });
           marker.addTo(checkpointLayer);
         });
       }
