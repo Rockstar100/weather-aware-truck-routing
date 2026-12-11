@@ -1,6 +1,8 @@
 import pytest
+import requests
 from unittest.mock import patch, Mock
 from datetime import datetime
+from django.core.cache import cache
 from routing.services import WeatherService
 
 
@@ -92,3 +94,73 @@ class TestWeatherBatching:
             assert result[0]['wind_speed'] == 10.5
             assert result[1]['rain'] == 0.1
             assert all(r['error'] == False for r in result)
+
+    def test_cached_corridor_uses_the_new_departure_time(self):
+        cache.clear()
+        mock_response = Mock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {
+            'latitude': 39.7,
+            'longitude': -104.9,
+            'hourly': {
+                'time': ['2026-12-11T10:00', '2026-12-11T11:00'],
+                'wind_speed_10m': [12.0, 18.0],
+                'rain': [0.0, 0.0],
+                'snowfall': [0.0, 0.0],
+                'temperature_2m': [30.0, 29.0],
+            }
+        }
+        points = [(39.7, -104.9)]
+        with patch('routing.services.requests.get', return_value=mock_response) as mocked:
+            first = WeatherService.get_weather_corridor(
+                points, [0, 1], datetime(2026, 12, 11, 10, 7)
+            )
+            assert first[0]['timestamp'] == '2026-12-11T10:07:00Z'
+            mocked.side_effect = AssertionError('second request should be cached')
+            second = WeatherService.get_weather_corridor(
+                points, [0, 1], datetime(2026, 12, 11, 10, 40)
+            )
+
+        assert second[0]['timestamp'] == '2026-12-11T10:40:00Z'
+        assert second[1]['timestamp'] == '2026-12-11T11:40:00Z'
+        assert second[0]['wind_speed'] == 12.0
+        assert second[1]['wind_speed'] == 18.0
+
+    def test_failed_batch_retries_once_and_is_not_cached(self):
+        cache.clear()
+        good = Mock()
+        good.status_code = 200
+        good.json.return_value = {
+            'latitude': 40.7,
+            'longitude': -111.9,
+            'hourly': {
+                'time': ['2026-12-11T15:00'],
+                'wind_speed_10m': [8.0],
+                'rain': [0.0],
+                'snowfall': [0.0],
+                'temperature_2m': [28.0],
+            }
+        }
+        points = [(40.7, -111.9)]
+        departure = datetime(2026, 12, 11, 15, 5)
+
+        with patch('routing.services.time.sleep'), patch(
+            'routing.services.requests.get',
+            side_effect=[requests.Timeout('down'), good],
+        ) as mocked:
+            result = WeatherService.get_weather_corridor(points, [0], departure)
+
+        assert mocked.call_count == 2
+        assert result[0]['error'] is False
+        assert result[0]['wind_speed'] == 8.0
+
+        cache.clear()
+        with patch('routing.services.time.sleep'), patch(
+            'routing.services.requests.get',
+            side_effect=requests.Timeout('down'),
+        ) as mocked:
+            failed = WeatherService.get_weather_corridor(points, [0], departure)
+            assert failed[0]['error'] is True
+            failed_calls = mocked.call_count
+            WeatherService.get_weather_corridor(points, [0], departure)
+            assert mocked.call_count == failed_calls * 2

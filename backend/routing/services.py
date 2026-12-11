@@ -1,3 +1,4 @@
+import time
 import requests
 from typing import List, Dict, Tuple, Optional
 from datetime import datetime, timedelta, timezone
@@ -197,7 +198,8 @@ class WeatherService:
             batch_results = WeatherService._fetch_weather_batch(batch)
             results.extend(batch_results)
         
-        cache.set(cache_key, results, timeout=3600)
+        if results and not any(item.get('error') for item in results):
+            cache.set(cache_key, results, timeout=3600)
         return results
     
     @staticmethod
@@ -224,22 +226,16 @@ class WeatherService:
             lats = ','.join(str(lat) for lat, lon in unique_coords)
             lons = ','.join(str(lon) for lat, lon in unique_coords)
             
-            response = requests.get(
-                WeatherService.BASE_URL,
-                params={
-                    'latitude': lats,
-                    'longitude': lons,
-                    'hourly': 'temperature_2m,wind_speed_10m,precipitation,rain,snowfall',
-                    'temperature_unit': 'fahrenheit',
-                    'wind_speed_unit': 'mph',
-                    'precipitation_unit': 'inch',
-                    'timezone': 'UTC',
-                    'forecast_days': 3
-                },
-                timeout=15
-            )
-            response.raise_for_status()
-            data = response.json()
+            data = WeatherService._request_forecast({
+                'latitude': lats,
+                'longitude': lons,
+                'hourly': 'temperature_2m,wind_speed_10m,precipitation,rain,snowfall',
+                'temperature_unit': 'fahrenheit',
+                'wind_speed_unit': 'mph',
+                'precipitation_unit': 'inch',
+                'timezone': 'UTC',
+                'forecast_days': 3
+            })
             
             # Open-Meteo returns array for multi-location, single object for one location
             results = []
@@ -372,7 +368,7 @@ class WeatherService:
         cache_key = f"corridor_{coords_hash}_{base_time.strftime('%Y%m%d%H')}"
         cached = cache.get(cache_key)
         if cached:
-            return cached
+            return WeatherService._with_departure_timestamps(cached, base_time)
         
         result = []
         
@@ -386,22 +382,16 @@ class WeatherService:
             lons = ','.join(str(lon) for lat, lon in batch_points)
             
             try:
-                response = requests.get(
-                    WeatherService.BASE_URL,
-                    params={
-                        'latitude': lats,
-                        'longitude': lons,
-                        'hourly': 'temperature_2m,wind_speed_10m,precipitation,rain,snowfall',
-                        'temperature_unit': 'fahrenheit',
-                        'wind_speed_unit': 'mph',
-                        'precipitation_unit': 'inch',
-                        'timezone': 'UTC',
-                        'forecast_days': 3
-                    },
-                    timeout=15
-                )
-                response.raise_for_status()
-                data = response.json()
+                data = WeatherService._request_forecast({
+                    'latitude': lats,
+                    'longitude': lons,
+                    'hourly': 'temperature_2m,wind_speed_10m,precipitation,rain,snowfall',
+                    'temperature_unit': 'fahrenheit',
+                    'wind_speed_unit': 'mph',
+                    'precipitation_unit': 'inch',
+                    'timezone': 'UTC',
+                    'forecast_days': 3
+                })
                 
                 # Open-Meteo returns an ARRAY for multi-location (one object per coord)
                 # or a single object for one coord
@@ -551,5 +541,36 @@ class WeatherService:
             for future in as_completed(futures):
                 result.extend(future.result())
         
-        cache.set(cache_key, result, timeout=3600)
+        if result and not any(item.get('error') for item in result):
+            cache.set(cache_key, result, timeout=3600)
         return result
+
+    @staticmethod
+    def _request_forecast(params: Dict):
+        """Call Open-Meteo, retrying a failed request once."""
+        last_error = None
+        for attempt in range(2):
+            try:
+                response = requests.get(
+                    WeatherService.BASE_URL,
+                    params=params,
+                    timeout=15
+                )
+                response.raise_for_status()
+                return response.json()
+            except Exception as error:
+                last_error = error
+                if attempt == 0:
+                    time.sleep(0.5)
+        raise last_error
+
+    @staticmethod
+    def _with_departure_timestamps(records: List[Dict], base_time: datetime) -> List[Dict]:
+        """Keep cached hourly weather, but label it for this departure."""
+        shifted = []
+        for record in records:
+            item = dict(record)
+            hour_offset = item.get('hour_offset', 0) or 0
+            item['timestamp'] = format_utc_timestamp(base_time + timedelta(hours=hour_offset))
+            shifted.append(item)
+        return shifted
